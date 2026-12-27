@@ -31,6 +31,15 @@ final class Player: ObservableObject {
     @Published private(set) var voiceMode: VoiceMode = .original
     @Published var loadError: String?
 
+    // v3.0: speed (pitch kept), A–B loop, crossfade / gapless
+    @Published private(set) var rate: Float = 1
+    @Published var loopA: Double?
+    @Published var loopB: Double?
+    @Published var loopOn = false
+    /// Seconds of fade-out / fade-in between songs (0 = off). Saved in Settings.
+    static var crossfadeSeconds: Double { UserDefaults.standard.double(forKey: "crossfadeSeconds") }
+    static var gapless: Bool { UserDefaults.standard.object(forKey: "gapless") as? Bool ?? true }
+
     // Sound settings (saved)
     static let bandFrequencies: [Float] = [32, 64, 125, 250, 500, 1000, 2000, 4000, 8000, 16000]
     @Published var bandGains: [Float] = (UserDefaults.standard.array(forKey: "eqGains") as? [Float]) ?? Array(repeating: 0, count: 10) {
@@ -55,6 +64,17 @@ final class Player: ObservableObject {
     private var queue: [Track] = []
     private var index = 0
 
+    // V. Free Music streams (internet radio, Archive / ccMixter / LibriVox) play through AVPlayer,
+    // because AVAudioEngine can only read local files. Same session, Now Playing and remote commands.
+    @Published private(set) var streaming = false
+    @Published private(set) var isLive = false
+    private var avp: AVPlayer?
+    private var avpObserver: Any?
+    private var avpEndObserver: NSObjectProtocol?
+    private var streamQueue: [Track] = []
+    private var streamIndex = 0
+    private(set) var streamArtwork: UIImage?
+
     // Engine
     private let engine = AVAudioEngine()
     private let left = AVAudioPlayerNode()
@@ -62,6 +82,15 @@ final class Player: ObservableObject {
     private let stereoMix = AVAudioMixerNode()
     private let env = AVAudioEnvironmentNode()
     private let eq = AVAudioUnitEQ(numberOfBands: 10)
+    private let timePitch = AVAudioUnitTimePitch()
+    private var xfadeGain: Float = 1 { didSet { stereoMix.outputVolume = xfadeGain; env.outputVolume = xfadeGain } }
+    private var fadeInStart: Date?
+    // gapless: the next song's reader is scheduled right behind the current one
+    private var scheduledFrames: AVAudioFramePosition = 0
+    private var transitionSample: AVAudioFramePosition?
+    private var transitionIndex: Int?
+    private var transitionRelease: (() -> Void)?
+    private var previousReader: StereoReader?
     private let limiter: AVAudioUnitEffect = {
         let d = AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter,
                                           componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0)
@@ -81,7 +110,8 @@ final class Player: ObservableObject {
     init() {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
         engine.attach(left); engine.attach(right); engine.attach(stereoMix); engine.attach(env)
-        engine.attach(eq); engine.attach(limiter)
+        engine.attach(eq); engine.attach(limiter); engine.attach(timePitch)
+        timePitch.bypass = true
         for (i, f) in Self.bandFrequencies.enumerated() {
             let b = eq.bands[i]
             b.filterType = i == 0 ? .lowShelf : (i == 9 ? .highShelf : .parametric)
@@ -114,7 +144,7 @@ final class Player: ObservableObject {
         sampleRate = sr
         let mono = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 1)!
         let stereo = AVAudioFormat(standardFormatWithSampleRate: sr, channels: 2)!
-        for n in [left, right, stereoMix, env, eq, limiter] as [AVAudioNode] { engine.disconnectNodeOutput(n) }
+        for n in [left, right, stereoMix, env, eq, timePitch, limiter] as [AVAudioNode] { engine.disconnectNodeOutput(n) }
         if spatial3D {
             engine.connect(left, to: env, format: mono)
             engine.connect(right, to: env, format: mono)
@@ -125,7 +155,8 @@ final class Player: ObservableObject {
             engine.connect(stereoMix, to: eq, format: stereo)
             left.pan = -1; right.pan = 1
         }
-        engine.connect(eq, to: limiter, format: stereo)
+        engine.connect(eq, to: timePitch, format: stereo)
+        engine.connect(timePitch, to: limiter, format: stereo)
         engine.connect(limiter, to: engine.mainMixerNode, format: stereo)
         applySpatial()
     }
@@ -150,7 +181,7 @@ final class Player: ObservableObject {
         env.reverbParameters.level = -30 + roomAmount * 24
         left.reverbBlend = roomAmount * 0.6
         right.reverbBlend = roomAmount * 0.6
-        env.outputVolume = 1.0
+        env.outputVolume = xfadeGain
     }
 
     private func rebuildGraphKeepingPosition() {
@@ -164,11 +195,65 @@ final class Player: ObservableObject {
 
     // MARK: Queue
 
-    func play(_ track: Track, in list: [Track]) {
+    func play(_ track: Track, in list: [Track], startAt: Double? = nil) {
         queue = shuffle ? list.shuffled() : list
+        if !queue.contains(where: { $0.id == track.id }) { queue.insert(track, at: 0) }
         index = queue.firstIndex(where: { $0.id == track.id }) ?? 0
         if shuffle, let i = queue.firstIndex(where: { $0.id == track.id }) { queue.swapAt(0, i); index = 0 }
-        load(startAt: Library.shared.track(track.id)?.resumeAt ?? 0)
+        if KidsMode.shared.enabled { queue = queue.filter { Library.shared.track($0.id)?.kidsOK == true }; index = queue.firstIndex(where: { $0.id == track.id }) ?? 0 }
+        load(startAt: startAt ?? Library.shared.track(track.id)?.resumeAt ?? 0)
+    }
+
+    // MARK: Speed (pitch kept)
+
+    static let speeds: [Float] = [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
+    /// Long audio (podcasts, talks, > 10 min) remembers its speed per item and per show.
+    static func remembersSpeed(_ t: Track) -> Bool { t.duration > 600 || t.theme == "Talks & Podcasts" || t.id.contains("/Podcasts/") }
+    private static func showKey(_ t: Track) -> String { "speed-show-" + (t.album.isEmpty ? t.artist : t.album) }
+
+    func setRate(_ r: Float, remember: Bool = true) {
+        rate = max(0.5, min(r, 2))
+        timePitch.rate = rate
+        timePitch.bypass = abs(rate - 1) < 0.01
+        VideoMode.shared.setRate(rate)
+        if streaming && !isLive && isPlaying { avp?.rate = rate }
+        if remember, let c = current, Self.remembersSpeed(c) {
+            Library.shared.update(c.id) { $0.speed = Double(self.rate) }
+            UserDefaults.standard.set(Double(rate), forKey: Self.showKey(c))
+        }
+        updateNowPlaying()
+    }
+
+    private func restoreRate(for t: Track) {
+        if Self.remembersSpeed(t) {
+            let show = UserDefaults.standard.object(forKey: Self.showKey(t)) as? Double
+            setRate(Float(t.speed ?? show ?? 1), remember: false)
+        } else if !learning {
+            setRate(1, remember: false)
+        }
+    }
+    /// While the Learn panel is used, a song keeps the slowed speed across reloads.
+    var learning = false
+
+    // MARK: A–B loop
+
+    func setLoopA() { loopA = time; if let b = loopB, b <= time + 0.3 { loopB = nil }; loopOn = loopB != nil }
+    func setLoopB() { guard let a = loopA, time > a + 0.3 else { loopB = time; return }; loopB = time; loopOn = true }
+    func clearLoop() { loopA = nil; loopB = nil; loopOn = false }
+    /// Loops the lyric line under the playhead.
+    func loopCurrentLineAt(_ a: Double, end: Double) {
+        loopA = max(0, a - 0.15); loopB = end + 0.3; loopOn = true
+        seek(loopA ?? 0)
+    }
+    func loopCurrentLine() {
+        guard let t = current.flatMap({ Library.shared.track($0.id) }) else { return }
+        let sync = t.sync
+        let lt = sync.toLyrics(time)
+        guard let i = t.transcript.lastIndex(where: { $0.start <= lt + 0.2 }) else { return }
+        let l = t.transcript[i]
+        let end = i + 1 < t.transcript.count ? min(t.transcript[i + 1].start, l.start + l.duration + 0.6) : l.start + l.duration + 0.6
+        loopA = max(0, sync.toAudio(l.start) - 0.15); loopB = sync.toAudio(end); loopOn = true
+        seek(loopA ?? 0)
     }
 
     // MARK: Last played & resume
@@ -194,10 +279,15 @@ final class Player: ObservableObject {
 
     private func load(startAt: Double = 0, autoplay: Bool = true) {
         guard queue.indices.contains(index) else { return }
+        if VideoMode.shared.active { VideoMode.shared.stop() }
+        stopStream()
         if current != nil { savePosition(force: true) }
         let track = Library.shared.track(queue[index].id) ?? queue[index]
+        if current?.id != track.id { clearLoop() }
+        clearTransition()
         current = track
-        if autoplay { Library.shared.update(track.id) { $0.lastPlayedAt = Date() } }
+        if autoplay { Library.shared.update(track.id) { $0.lastPlayedAt = Date(); $0.playCount = ($0.playCount ?? 0) + 1 } }
+        restoreRate(for: track)
         UserDefaults.standard.set(track.id, forKey: "lastTrackID")
         duration = track.duration
         time = startAt
@@ -234,7 +324,8 @@ final class Player: ObservableObject {
 
     /// AVAudioFile can't open Music-library (ipod-library://) URLs; export them once and keep the copy.
     static func cachedReadable(_ url: URL, id: String) async throws -> URL {
-        if url.isFileURL { return url }
+        // Files AVAudioFile can read are used as they are; others (e.g. the sound of a .mov video) are exported once.
+        if url.isFileURL, (try? AVAudioFile(forReading: url)) != nil { return url }
         let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("exports")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let safe = id.replacingOccurrences(of: "/", with: "_")
@@ -275,8 +366,11 @@ final class Player: ObservableObject {
     }
 
     private func startFrom(_ seconds: Double, play: Bool) {
+        if transitionSample != nil, let prev = previousReader { reader = prev; transitionRelease?() }
+        clearTransition()
         guard let reader else { return }
         stopNodes()
+        scheduledFrames = 0
         let gen = generation
         let frame = AVAudioFramePosition(max(0, min(seconds, max(duration - 0.2, 0))) * reader.sampleRate)
         reader.seek(frame)
@@ -301,11 +395,21 @@ final class Player: ObservableObject {
     private func scheduleNext(_ gen: Int) {
         guard gen == generation, let reader else { return }
         guard let pair = reader.next(frames: AVAudioFrameCount(reader.sampleRate * 0.5), mode: Separator.shared.stemURL(current?.id ?? "", vocals: voiceMode == .vocals) == nil ? voiceMode : .original) else {
+            if transitionSample == nil, let nxt = prepareGapless() {
+                previousReader = reader
+                self.reader = nxt.0
+                transitionSample = scheduledFrames
+                transitionIndex = nxt.1
+                transitionRelease = nxt.2
+                scheduleNext(gen)
+                return
+            }
             readerFinished = true
             if pendingBuffers == 0 { trackEnded() }
             return
         }
         pendingBuffers += 1
+        scheduledFrames += AVAudioFramePosition(pair.0.frameLength)
         right.scheduleBuffer(pair.1, completionHandler: nil)
         left.scheduleBuffer(pair.0, completionCallbackType: .dataPlayedBack) { _ in
             Task { @MainActor in
@@ -327,18 +431,77 @@ final class Player: ObservableObject {
 
     private func tick() {
         guard isPlaying, let nodeTime = left.lastRenderTime, let pt = left.playerTime(forNodeTime: nodeTime) else { return }
+        if let b = transitionSample, pt.sampleTime >= b { commitTransition(boundary: b) }
         let t = Double(baseFrame + pt.sampleTime) / sampleRate
         if t.isFinite, t >= 0 { time = min(t, duration) }
         savePosition()
+        // A–B loop
+        if loopOn, let a = loopA, let b = loopB, b > a, time >= b { seek(a); return }
+        // crossfade: fade out at the end, fade in after an automatic change of song
+        let xf = Self.crossfadeSeconds
+        if let s = fadeInStart, xf > 0 {
+            let f = Date().timeIntervalSince(s) / xf
+            xfadeGain = Float(min(1, max(0.05, f)))
+            if f >= 1 { fadeInStart = nil }
+        } else if xf > 0, !repeatOne, !loopOn, duration > xf * 2 + 5, duration - time <= xf {
+            xfadeGain = Float(max(0, (duration - time) / xf))
+        } else if xfadeGain != 1 {
+            xfadeGain = 1
+        }
+    }
+
+    // MARK: Gapless
+
+    private func clearTransition() {
+        transitionSample = nil; transitionIndex = nil; transitionRelease = nil; previousReader = nil
+    }
+
+    /// The next song's reader, when it can follow the current one without a gap
+    /// (crossfade off, same sample rate, readable file, no loop / repeat / end-of-song sleep).
+    private func prepareGapless() -> (StereoReader, Int, () -> Void)? {
+        guard Self.gapless, Self.crossfadeSeconds == 0, !repeatOne, !loopOn, voiceMode == .original,
+              SleepTimer.shared.mode != .endOfSong, queue.count > 1 else { return nil }
+        let ni = (index + 1) % queue.count
+        guard let t = Library.shared.track(queue[ni].id), let resolved = Library.shared.resolveURL(for: t) else { return nil }
+        var url = resolved.0
+        if !url.isFileURL {
+            let cached = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("exports").appendingPathComponent(t.id.replacingOccurrences(of: "/", with: "_") + ".m4a")
+            guard FileManager.default.fileExists(atPath: cached.path) else { resolved.1(); return nil }
+            url = cached
+        }
+        guard let r = try? StereoReader(url: url), r.sampleRate == sampleRate else { resolved.1(); return nil }
+        return (r, ni, resolved.1)
+    }
+
+    private func commitTransition(boundary: AVAudioFramePosition) {
+        guard let ni = transitionIndex, queue.indices.contains(ni) else { clearTransition(); return }
+        if let c = current { Library.shared.update(c.id) { $0.resumeAt = nil } }
+        releaseAccess?()
+        releaseAccess = transitionRelease
+        index = ni
+        let track = Library.shared.track(queue[ni].id) ?? queue[ni]
+        current = track
+        baseFrame = -boundary
+        if let r = reader { duration = Double(r.length) / r.sampleRate }
+        Library.shared.update(track.id) { $0.lastPlayedAt = Date(); $0.playCount = ($0.playCount ?? 0) + 1 }
+        UserDefaults.standard.set(track.id, forKey: "lastTrackID")
+        restoreRate(for: track)
+        clearLoop()
+        clearTransition()
+        if track.transcriptState != .done { Transcriber.shared.prioritize(track.id) }
+        updateNowPlaying()
     }
 
     /// Used by the sleep timer to fade out (0...1), applied on top of the user's volume.
-    func setFadeVolume(_ v: Float) { engine.mainMixerNode.outputVolume = max(0, min(v, 1)) }
+    func setFadeVolume(_ v: Float) { engine.mainMixerNode.outputVolume = max(0, min(v, 1)); avp?.volume = max(0, min(v, 1)) }
 
     func toggle() { isPlaying ? pause() : resume() }
 
     func pause() {
         guard current != nil, isPlaying else { return }
+        if VideoMode.shared.active { VideoMode.shared.pause(); isPlaying = false; savePosition(force: true); updateNowPlaying(); return }
+        if streaming { avp?.pause(); isPlaying = false; updateNowPlaying(); return }
         tick()
         engine.pause()
         isPlaying = false
@@ -349,6 +512,15 @@ final class Player: ObservableObject {
 
     func resume() {
         guard current != nil else { return }
+        if VideoMode.shared.active {
+            try? AVAudioSession.sharedInstance().setActive(true)
+            VideoMode.shared.play(rate: rate); isPlaying = true; updateNowPlaying(); return
+        }
+        if streaming {
+            try? AVAudioSession.sharedInstance().setActive(true)
+            if isLive { avp?.currentItem?.seek(to: .positiveInfinity, completionHandler: nil) }   // radio: back to live
+            avp?.playImmediately(atRate: isLive ? 1 : rate); isPlaying = true; updateNowPlaying(); return
+        }
         if reader == nil { load(startAt: time); return }
         do {
             try AVAudioSession.sharedInstance().setActive(true)
@@ -361,12 +533,17 @@ final class Player: ObservableObject {
     }
 
     func next() {
+        if streaming { if streamQueue.count > 1 { startStream(at: (streamIndex + 1) % streamQueue.count) }; return }
         guard !queue.isEmpty else { return }
         index = (index + 1) % queue.count
         load()
     }
 
     func previous() {
+        if streaming {
+            if !isLive && time > 3 { seek(0) } else if streamQueue.count > 1 { startStream(at: (streamIndex - 1 + streamQueue.count) % streamQueue.count) }
+            return
+        }
         if time > 3 { seek(0); return }
         guard !queue.isEmpty else { return }
         index = (index - 1 + queue.count) % queue.count
@@ -374,6 +551,11 @@ final class Player: ObservableObject {
     }
 
     func seek(_ seconds: Double) {
+        if VideoMode.shared.active { VideoMode.shared.seek(seconds); time = seconds; updateNowPlaying(); return }
+        if streaming {
+            guard !isLive else { return }
+            avp?.seek(to: CMTime(seconds: max(0, seconds), preferredTimescale: 600)); time = seconds; updateNowPlaying(); return
+        }
         guard current != nil, reader != nil else { return }
         startFrom(seconds, play: isPlaying)
     }
@@ -381,7 +563,7 @@ final class Player: ObservableObject {
     func skip(_ delta: Double) { seek(time + delta) }
 
     func setVoiceMode(_ mode: VoiceMode) {
-        guard mode != voiceMode else { return }
+        guard mode != voiceMode, !streaming else { return }
         voiceMode = mode
         guard let c = current else { return }
         let t = time, playing = isPlaying
@@ -399,7 +581,134 @@ final class Player: ObservableObject {
         if let c = current { Library.shared.update(c.id) { $0.resumeAt = nil } }
         time = 0
         if repeatOne { startFrom(0, play: true); return }
+        if loopOn, let a = loopA { startFrom(a, play: true); return }
+        if Self.crossfadeSeconds > 0 { xfadeGain = 0.05; fadeInStart = Date() }
         next()
+    }
+
+    // MARK: Video files (X)
+
+    /// Switches the current video file from the audio engine to video playback at the same moment.
+    func enterVideo() {
+        guard let c = current, c.isVideo, !streaming, !VideoMode.shared.active else { return }
+        let t = time, playing = isPlaying
+        stopNodes()
+        engine.pause()
+        if VideoMode.shared.start(for: c, at: t, playing: playing, rate: rate) {
+            isPlaying = playing
+        } else {
+            loadError = "Couldn't open the video."
+            startFrom(t, play: playing)
+        }
+        updateNowPlaying()
+    }
+
+    /// Back to "Audio only": the audio engine continues from where the video was.
+    func exitVideo() {
+        guard VideoMode.shared.active else { return }
+        let r = VideoMode.shared.stop()
+        if reader == nil { load(startAt: r.time, autoplay: r.playing); return }
+        startFrom(r.time, play: r.playing)
+    }
+
+    /// Called by the video player's clock: A–B loop and resume position.
+    func videoTick() {
+        savePosition()
+        if loopOn, let a = loopA, let b = loopB, b > a, time >= b { seek(a) }
+    }
+
+    func videoEnded() {
+        if repeatOne { seek(0); VideoMode.shared.play(rate: rate); return }
+        if let c = current { Library.shared.update(c.id) { $0.resumeAt = nil } }
+        VideoMode.shared.stop()
+        time = 0
+        next()
+    }
+
+    // MARK: Streams (V)
+
+    /// Plays a list of stream tracks (location = remote URL). Radio stations have duration 0 (live).
+    func playStream(_ items: [Track], startAt i: Int) {
+        guard items.indices.contains(i) else { return }
+        streamQueue = items
+        startStream(at: i)
+    }
+
+    private func startStream(at i: Int) {
+        guard streamQueue.indices.contains(i), let url = URL(string: streamQueue[i].location) else { return }
+        if VideoMode.shared.active { VideoMode.shared.stop() }
+        if current != nil && !streaming { savePosition(force: true) }
+        // stop the engine path
+        stopNodes()
+        generation += 1
+        engine.pause()
+        reader = nil
+        releaseAccess?(); releaseAccess = nil
+        clearLoop()
+        stopStream(keepQueue: true)
+        streamIndex = i
+        let t = streamQueue[i]
+        streaming = true
+        isLive = t.rootKey == "stream-live"
+        current = t
+        duration = max(t.duration, 0)
+        time = 0
+        loadError = nil
+        loading = true
+        streamArtwork = nil
+        setFadeVolume(1)
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default)
+            try AVAudioSession.sharedInstance().setActive(true)
+        } catch {}
+        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": SongInfoService.userAgent]]))
+        item.audioTimePitchAlgorithm = .timeDomain
+        let p = AVPlayer(playerItem: item)
+        p.automaticallyWaitsToMinimizeStalling = true
+        avp = p
+        avpObserver = p.addPeriodicTimeObserver(forInterval: CMTime(seconds: 0.5, preferredTimescale: 600), queue: .main) { tm in
+            Task { @MainActor in
+                let me = Player.shared
+                guard me.streaming, let p = me.avp else { return }
+                me.time = tm.seconds.isFinite ? tm.seconds : 0
+                if let d = p.currentItem?.duration.seconds, d.isFinite, d > 0, abs(d - me.duration) > 0.5 {
+                    me.duration = d; me.updateNowPlaying()
+                }
+                let wasLoading = me.loading
+                me.loading = p.timeControlStatus == .waitingToPlayAtSpecifiedRate
+                if p.currentItem?.status == .failed { me.loading = false; me.loadError = "This stream isn't available right now."; me.isPlaying = false }
+                if wasLoading != me.loading { me.updateNowPlaying() }
+            }
+        }
+        avpEndObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { _ in
+            Task { @MainActor in
+                let me = Player.shared
+                if me.repeatOne { me.seek(0); me.avp?.play(); return }
+                if me.streamQueue.count > 1, me.streamIndex + 1 < me.streamQueue.count { me.startStream(at: me.streamIndex + 1) }
+                else { me.isPlaying = false; me.updateNowPlaying() }
+            }
+        }
+        p.playImmediately(atRate: isLive ? 1 : rate)
+        isPlaying = true
+        updateNowPlaying()
+        // artwork for the lock screen
+        if let art = t.info?.artworkURL, let u = URL(string: art) {
+            Task {
+                if let (d, _) = try? await URLSession.shared.data(from: u), let img = UIImage(data: d), self.current?.id == t.id {
+                    self.streamArtwork = img; self.updateNowPlaying()
+                }
+            }
+        }
+    }
+
+    func stopStream(keepQueue: Bool = false) {
+        if let o = avpObserver { avp?.removeTimeObserver(o) }
+        avpObserver = nil
+        if let e = avpEndObserver { NotificationCenter.default.removeObserver(e) }
+        avpEndObserver = nil
+        avp?.pause(); avp = nil
+        if streaming { streaming = false; isLive = false }
+        if !keepQueue { streamQueue = [] }
     }
 
     func refreshCurrent() {
@@ -414,9 +723,10 @@ final class Player: ObservableObject {
             MPMediaItemPropertyAlbumTitle: t.album,
             MPMediaItemPropertyPlaybackDuration: duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: time,
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? Double(rate) : 0.0
         ]
-        if let img = Artwork.shared.image(for: t) {
+        if streaming { info[MPNowPlayingInfoPropertyIsLiveStream] = isLive; if isLive { info.removeValue(forKey: MPMediaItemPropertyPlaybackDuration) } }
+        if let img = Artwork.shared.image(for: t) ?? (streaming ? streamArtwork : nil) {
             info[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: img.size) { _ in img }
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

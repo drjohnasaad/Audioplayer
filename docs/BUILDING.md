@@ -1,4 +1,6 @@
-# Building AudioScribe for iOS
+# Building Melodia for iOS
+
+> Internal names are unchanged from the AudioScribe days so installs update in place: the Xcode targets are `AudioScribe` / `AudioScribeWidget`, the app bundle is `AudioScribe.app`, the bundle id `com.johnsaad.audioscribe`. Only the user-visible name (`CFBundleDisplayName` / `CFBundleName`) is **Melodia**.
 
 There are two ways to build the app:
 
@@ -49,7 +51,7 @@ Requirements: macOS with Xcode 15 or newer, [XcodeGen](https://github.com/yonask
 
    Change the bundle ids in `project.yml` to your own (for example `com.yourname.audioscribe`) if you will sign the app.
 
-2. **Add ML Kit with CocoaPods.** `project.yml` does not declare ML Kit, so add it after generating the project. Create a `Podfile`:
+2. **Add ML Kit with CocoaPods.** `project.yml` does not declare ML Kit; the repository's `Podfile` adds it. It looks like this:
    ```ruby
    platform :ios, '16.1'
    use_frameworks! :linkage => :static
@@ -80,13 +82,15 @@ Requirements: macOS with Xcode 15 or newer, [XcodeGen](https://github.com/yonask
    ```
    `project.yml` sets `CODE_SIGNING_ALLOWED: NO`. To run from Xcode on your own device, turn signing back on for both targets and pick your team.
 
-5. **Versions.** `project.yml` still says `MARKETING_VERSION 1.0`; the Linux packager stamps `2.11 (13)` into the IPA. Update `project.yml` if you want Xcode builds to report 2.11.
+5. **Versions.** `project.yml` and the Linux packager both say **3.0 (15)**.
+
+6. **App Shortcuts.** Xcode runs `appintentsmetadataprocessor`, so Xcode builds list Melodia's App Intents in the Shortcuts app. The Linux build cannot, see [SHORTCUTS.md](SHORTCUTS.md).
 
 ### GitHub Actions
 
-`.github/workflows/build.yml` runs on every push to `main` (and manually): it installs XcodeGen, generates the project, builds unsigned with `xcodebuild -project AudioScribe.xcodeproj`, zips `AudioScribe.ipa`, uploads it as an artifact and publishes a `build-N` release.
+`.github/workflows/build.yml` runs on every push to `main` (and manually): it installs XcodeGen, generates the project, runs `pod install`, builds unsigned with `xcodebuild -workspace AudioScribe.xcworkspace`, zips `Melodia.ipa`, uploads it as an artifact and publishes a `build-N` pre-release.
 
-> **The workflow predates ML Kit (v2.11) and does not install it, so it currently fails at `import MLKitTranslate`.** To fix it, add a `pod install` step after `xcodegen generate` (with the Podfile above committed) and build with `-workspace AudioScribe.xcworkspace`. It also does not bundle the HTDemucs model.
+> The workflow runs `pod install` with the committed `Podfile` (ML Kit Translate 4.0.0) and builds the workspace. It does not bundle the HTDemucs model, so CI IPAs (published as pre-releases `build-N`) lack AI karaoke; the main release IPAs come from `build-linux.sh`.
 
 ---
 
@@ -102,7 +106,7 @@ This produces an ad-hoc-signed IPA without a Mac. It was developed on an **aarch
 | `IOS_SDK` | `iPhoneOS16.5.sdk` | <https://github.com/theos/sdks> |
 | `LDID` | `ldid` binary for ad-hoc code signing | <https://github.com/ProcursusTeam/ldid> |
 | `TOOLCHAIN_LIBS` | a directory of extra shared libraries the toolchain binaries need on your distribution (exported as `LD_LIBRARY_PATH`); may be empty | your distro / the toolchain's notes |
-| `BASE_IPA_DIR` | an **unzipped earlier AudioScribe IPA** (`$BASE_IPA_DIR/Payload/AudioScribe.app`); its `Info.plist` is the starting point and its `AppIcon*.png` files are copied in | any IPA from Releases, or one built with Xcode |
+| `BASE_IPA_DIR` | an **unzipped earlier Melodia IPA** (`$BASE_IPA_DIR/Payload/AudioScribe.app`); its `Info.plist` is the starting point and its `AppIcon*.png` files are copied in | any IPA from Releases, or one built with Xcode |
 | `DEMUCS_MODEL` | path to `HTDemucs_SourceSeparation_F32.mlpackage` (see above). Alternatively `DEMUCS_DIR` = a checkout of john-rocky/CoreML-Models containing `creative_apps/DemucsDemo/DemucsDemo/HTDemucs_SourceSeparation_F32.mlpackage` | see above |
 | `BUILD_DIR` | scratch output directory (wiped on each run) | anything, e.g. `$HOME/audioscribe-build` |
 | — | `python3`, `zip` | your distro |
@@ -125,9 +129,9 @@ export BUILD_DIR=$HOME/audioscribe-build
 What the script does:
 1. Compiles `Sources/*.swift` + `Shared/*.swift` with `swiftc -target arm64-apple-ios16.1 -O`, linking the ML Kit frameworks, `libmlkdeps.a`, `stubs.o`, `-lc++ -lz -lsqlite3 -liconv` and the LocalAuthentication, CoreTelephony, SystemConfiguration and Security frameworks.
 2. Compiles `Widget/*.swift` + `Shared/*.swift` as an app extension (`_NSExtensionMain` entry point) into `PlugIns/AudioScribeWidget.appex`.
-3. Runs `package.py`, which writes the app's `Info.plist` (version 2.11 / build 13, iOS 16.1, Live Activities, `audioscribe://` URL scheme, `spotify` query scheme, speech usage text) and the widget's `Info.plist`, copies the icons from `$BASE_IPA_DIR`, and copies the HTDemucs `.mlpackage` into the app.
+3. Runs `package.py`, which writes the app's `Info.plist` (Melodia 3.0 / build 15, iOS 16.1, Live Activities, `audioscribe://` and `melodia://` URL schemes, `spotify` query scheme, speech/microphone/music usage texts, document types for audio, PDF and `.audioscribe`, the exported `com.johnsaad.audioscribe.package` UTType, `CFBundleIcons` listing loose PNG icons) and the widget's `Info.plist`, copies the icon PNGs from `Resources/AppIcon/` (generated from `docs/images/melodia-icon.png`), and copies the HTDemucs `.mlpackage` into the app. Only `Info.plist` and `PkgInfo` are taken from `$BASE_IPA_DIR`.
 4. Copies `MLKitTranslate_resource.bundle` into the app.
-5. Signs both binaries with `ldid -S` (ad-hoc, no entitlements).
+5. Signs both binaries with `ldid -S` (ad-hoc, with `app.entitlements`: the App Group).
 6. Zips `$BUILD_DIR/AudioScribe.ipa`.
 
 Then sign and install the IPA with Sideloadly or AltStore (see the README). The "glibc not found" warnings from the toolchain are filtered out and are harmless.

@@ -1,6 +1,29 @@
-# Changelog (iOS)
+# Changelog (Melodia for iOS, formerly AudioScribe)
 
-All versions were released between 26 and 27 December 2026. Builds were cross-compiled on Linux and are largely untested on devices. The Android app has its own changelog in [android/CHANGELOG.md](android/CHANGELOG.md).
+All versions were released between 26 and 27 December 2026. Versions before 3.0 were named AudioScribe. Builds were cross-compiled on Linux and are largely untested on devices. The Android app has its own changelog in [android/CHANGELOG.md](android/CHANGELOG.md).
+
+## 3.0 (build 15) — Melodia (Dec 27, 2026)
+**AudioScribe is now Melodia.** New name and colorful M-wave icon. The bundle ID (`com.johnsaad.audioscribe`), widget ID, App Group and the `audioscribe://` scheme are unchanged so it installs over 2.x; `melodia://` is added. The GitHub repository moved from `drjohnasaad/Audioplayer` to `drjohnasaad/Melodia`.
+
+- **Song Info**: album, singer, composer, lyricist, year, genre and file details (tags, Music library, iTunes, MusicBrainz).
+- **Playback**: speed 0.5×–2× with pitch kept (remembered for podcasts/talks), A–B loop, crossfade (fade out then fade in; no overlap), gapless.
+- **Smart playlists** (Most Played, Recently Added, Not Played in 30 Days) and **mood mixes** (Calm, Upbeat, Energetic, Worship) from on-device analysis.
+- **Bookmarks** with notes.
+- **Lyric tools**: share a line as a card, line meaning, side-by-side lyrics and translation, Franco-Arabic under Arabic lyrics, repeat a line.
+- **Talk tools**: auto summary, chapters, Bible verse spotting.
+- **Learn a song** (slowed, A–B loop) and **Sing Along** (scores words and timing, not pitch).
+- **Voice Notes studio**: record, transcribe, translate.
+- **PDF to audio**: PDFKit text with Vision OCR for scanned pages, cleaned of headers/footers/page numbers/citations, read with Apple's on-device voices (story or plain style), saved as an m4a with captions and chapters under *PDF Audiobooks*. From Library › + › Make Audio from PDF, a Shortcut, or "Open in Melodia" for PDFs.
+- **Your own videos**: import mp4/mov/m4v from Files, Photos (picker, no library permission) or the share sheet; film badge in the Library. Now Playing gets an **Audio only / Video** switch: Audio only plays the sound through the normal engine (background, Lock Screen, EQ, lyrics, transcription; the sound is exported once to .m4a when needed); Video plays the original file in the system player at the same position with Picture in Picture and AirPlay (`allowsExternalPlayback`, AirPlay route picker). The picture is detached when the app goes to the background without PiP so sound continues. No Chromecast (Google Cast SDK can't be linked in the Linux build). Video document types (`public.movie`, MPEG-4, QuickTime, M4V) declared.
+- **Narrator voice**: Settings › Narrator Voice (also from the PDF screen) lists every English (US) voice on the iPhone with Male/Female and Default/Enhanced/Premium, a Preview button, and speed and pitch sliders; used by PDF to audio. Hint to download more voices in iPhone Settings → Accessibility → Spoken Content → Voices → English (US).
+- **Free Music**: Internet Archive, ccMixter, Radio Browser and LibriVox only (free, legal, no API keys); background play and offline saving.
+- **Share with Lyrics**: `.audioscribe` packages (audio + synced lyrics + translation + artwork), declared as a document type so Files and AirDrop open them in Melodia.
+- **Kids Mode** (4-digit PIN, stored in UserDefaults), **wake-up alarm** (notification-based), **duplicates & storage** cleanup, **search inside audio**.
+- **Siri & Shortcuts**: 19 App Intents (play, pause, play/pause, next, previous, favorites, shuffle all, song, playlist, mood, sleep mode, sleep timer, timer off, speed, translate lyrics, voice note, Free Music, PDF to audio, Sing Along), 10 with Siri phrases, plus `melodia://` URL actions. See [docs/SHORTCUTS.md](docs/SHORTCUTS.md).
+- **Accessibility**: VoiceOver labels and values on the main controls (play/pause, next/previous, shuffle, repeat, favorite, lyrics, translate, sleep, sound, AirPlay, add menu, mini player, track rows and tiles); adjustable scrubber; Dynamic Type for titles, lyrics, translation and home shelves.
+- **Info.plist**: microphone permission text, document types for audio, PDF and `.audioscribe`, exported UTType `com.johnsaad.audioscribe.package`, loose PNG app icons in all iPhone/iPad sizes.
+
+Known limits: no Chromecast (AirPlay only); EQ/karaoke don't apply in Video mode; crossfade has no overlap; Sing Along doesn't judge pitch; the Kids Mode PIN is not secure storage; App Intents may need one app launch and may not be listed at all in Linux builds (URL actions always work); Free Music is limited to the four free catalogs above; untested on a device.
 
 ## 2.12 (Dec 27, 2026)
 - Rolling lyrics on the Lock Screen and in the Dynamic Island (Live Activity: current + next line, progress bar), with a switch in Settings › Live Lyrics.

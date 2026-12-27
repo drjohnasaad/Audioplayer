@@ -90,7 +90,7 @@ struct LyricsEntry: TimelineEntry {
 
 struct LyricsProvider: TimelineProvider {
     func placeholder(in context: Context) -> LyricsEntry {
-        LyricsEntry(date: Date(), title: "AudioScribe", artist: "", line: "Lyrics roll here while you listen", next: "", playing: false)
+        LyricsEntry(date: Date(), title: "Melodia", artist: "", line: "Lyrics roll here while you listen", next: "", playing: false)
     }
     func getSnapshot(in context: Context, completion: @escaping (LyricsEntry) -> Void) {
         completion(entries(limit: 1).first ?? placeholder(in: context))
@@ -154,7 +154,7 @@ struct LyricsWidgetView: View {
 struct LyricsHomeWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "LyricsWidget", provider: LyricsProvider()) { e in LyricsWidgetView(entry: e) }
-            .configurationDisplayName("Live Lyrics")
+            .configurationDisplayName("Melodia Live Lyrics")
             .description("The lyrics of what's playing, line by line.")
             .supportedFamilies([.systemSmall, .systemMedium])
     }

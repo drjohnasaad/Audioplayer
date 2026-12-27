@@ -1,4 +1,4 @@
-# Building AudioScribe for Android
+# Building Melodia for Android
 
 The project lives in `Audioplayer/android` (this folder). It is a single-module Gradle project (`:app`).
 

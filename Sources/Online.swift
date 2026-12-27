@@ -6,8 +6,8 @@ import CryptoKit
 // MARK: - Online tab: YouTube, Spotify, Podcasts
 
 struct OnlineView: View {
-    enum Service: String, CaseIterable { case podcasts = "Podcasts", youtube = "YouTube", spotify = "Spotify" }
-    @State private var service: Service = .podcasts
+    enum Service: String, CaseIterable { case free = "Free Music", podcasts = "Podcasts", youtube = "YouTube", spotify = "Spotify" }
+    @State private var service: Service = .free
 
     var body: some View {
         NavigationStack {
@@ -18,6 +18,7 @@ struct OnlineView: View {
                 .pickerStyle(.segmented)
                 .padding(.horizontal).padding(.vertical, 8)
                 switch service {
+                case .free: FreeMusicView()
                 case .podcasts: PodcastSearchView()
                 case .youtube: YouTubeView()
                 case .spotify: SpotifyView()
@@ -26,6 +27,7 @@ struct OnlineView: View {
             .navigationTitle(service.rawValue)
             .navigationBarTitleDisplayMode(.inline)
         }
+        .onReceive(SheetRouter.shared.$freeMusicRequested) { n in if n > 0 { service = .free } }
     }
 }
 

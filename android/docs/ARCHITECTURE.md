@@ -1,4 +1,4 @@
-# AudioScribe for Android: architecture
+# Melodia for Android: architecture
 
 Single-activity Jetpack Compose app. State lives in Kotlin `object` singletons exposing `StateFlow`s that the composables collect. Networking uses plain `HttpURLConnection` on `Dispatchers.IO`; persistence is JSON files and `SharedPreferences` in app storage. There is no server.
 

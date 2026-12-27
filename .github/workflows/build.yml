@@ -14,10 +14,12 @@ jobs:
         run: brew install xcodegen
       - name: Generate project
         run: xcodegen generate
+      - name: Install Google ML Kit (CocoaPods)
+        run: pod install --repo-update
       - name: Build
         run: |
           set -o pipefail
-          xcodebuild -project AudioScribe.xcodeproj -scheme AudioScribe \
+          xcodebuild -workspace AudioScribe.xcworkspace -scheme AudioScribe \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1 || (grep -E "error:" build.log | head -80; tail -40 build.log; exit 1)
           tail -5 build.log
@@ -25,15 +27,17 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/AudioScribe.app Payload/
-          zip -qry AudioScribe.ipa Payload
-          ls -la AudioScribe.ipa
+          zip -qry Melodia.ipa Payload
+          ls -la Melodia.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: AudioScribe-ipa
-          path: AudioScribe.ipa
+          name: Melodia-ipa
+          path: Melodia.ipa
+      # CI builds don't bundle the HTDemucs model (AI karaoke); the published release IPAs are built with build-linux.sh.
       - name: Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: AudioScribe build ${{ github.run_number }}
-          files: AudioScribe.ipa
+          name: Melodia CI build ${{ github.run_number }}
+          prerelease: true
+          files: Melodia.ipa

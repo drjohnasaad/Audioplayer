@@ -1,11 +1,14 @@
-# AudioScribe (Audioplayer)
+<p align="center"><img src="docs/images/melodia-icon.png" alt="Melodia icon" width="160"></p>
 
-An Apple Music / Spotify–style audio player for iPhone that shows **live, word-by-word captions** for the audio you already own: real time-synced lyrics for songs, and on-device speech transcription for everything else (talks, podcasts, lessons, voice notes). It also finds album art, sorts your audio into themes, translates lyrics into Arabic, and has an equalizer, volume boost, 3D sound and AI karaoke.
+# Melodia
 
-This repository (`github.com/drjohnasaad/Audioplayer`) holds the **iOS app at the root** and the **Android app in [`android/`](android/)**.
+**Melodia** (formerly *AudioScribe*) is an Apple Music / Spotify–style audio player for iPhone that shows **live, word-by-word captions** for the audio you already own: real time-synced lyrics for songs, and on-device speech transcription for everything else (talks, podcasts, lessons, voice notes). It finds album art, sorts your audio into themes, translates lyrics (Arabic ⇄ English), streams free and legal music, turns PDFs into audiobooks, and has an equalizer, volume boost, 3D sound and AI karaoke.
+
+This repository (`github.com/drjohnasaad/Melodia`, formerly `Audioplayer`) holds the **iOS app at the root** and the **Android app in [`android/`](android/)**.
 
 - Language: Swift 5 / SwiftUI, iOS 16.1+
-- App version: 2.11 (build 13)
+- App version: **3.0 (build 15)**
+- Bundle ID (unchanged from AudioScribe so existing installs update in place): `com.johnsaad.audioscribe`, widget `com.johnsaad.audioscribe.widget`, App Group `group.com.johnsaad.audioscribe`; URL schemes `melodia://` and `audioscribe://`
 - License: [MIT](LICENSE)
 
 > **Status:** these builds were compiled on Linux and are **largely untested** on real devices. Expect rough edges. See [Known limitations](#known-limitations).
@@ -14,15 +17,40 @@ This repository (`github.com/drjohnasaad/Audioplayer`) holds the **iOS app at th
 
 _Screenshots coming soon._ (Add images to `docs/screenshots/` and link them here: Library, Now Playing with live captions, lyrics sync bar, Sound screen, Online tab.)
 
-## Features
+## New in 3.0
 
 | Feature | What it does |
 |---|---|
-| **Library & themes** | Scans DRM-free songs in the Music app, everything in Files › On My iPhone › AudioScribe, and any folder you add from Files. Groups items into themes (Faith & Worship, Learning, Arabic Music, Talks & Podcasts, …) from metadata and, once transcribed, from what is said. |
+| **Song Info** | Album, singer, composer, lyricist, year, genre and file details from the file's tags, the Music library, iTunes and MusicBrainz. |
+| **Speed, A–B loop, crossfade, gapless** | 0.5×–2× with pitch kept (remembered per podcast/talk), repeat a section, crossfade between songs (a fade-out then fade-in, **not** an overlap), gapless albums. |
+| **Smart playlists & mood mixes** | Most Played, Recently Added, Not Played in 30 Days, plus Calm / Upbeat / Energetic / Worship mixes from on-device audio analysis. |
+| **Bookmarks** | Save moments in long audio with a note and jump back. |
+| **Lyric tools** | Share a line as a card, "What does this line mean?", side-by-side lyrics and translation, Franco-Arabic (Arabizi) under Arabic lyrics, repeat a line. |
+| **Talk tools** | Auto summary and chapters for long speech; Bible verses mentioned in a sermon are detected and listed. |
+| **Learn a song** | Slowed playback with an A–B loop on a line. |
+| **Sing Along** | Sing with the lyrics and get a score for **words and timing** (not pitch). |
+| **Voice Notes studio** | Record, transcribe and translate notes. |
+| **PDF to audio** | Turn a PDF (including scanned pages, via on-device text recognition) into an audiobook read by Apple's on-device voices, with captions that follow the voice and chapters from headings. Library › + › **Make Audio from PDF**, or open a PDF "in Melodia" from Files / the share sheet. |
+| **Your own videos** | Import mp4 / mov / m4v files from Files, Photos or the share sheet (they show a film badge in the Library). **Audio only** (default) plays the video's sound like any song, in the background with Lock Screen controls, EQ, lyrics and transcription. **Video** shows the picture with the system player, **Picture in Picture** and **AirPlay** to an Apple TV or AirPlay TV. Local files you own only; nothing is downloaded from video sites. |
+| **Narrator voice** | Choose the English (US) voice for PDF to audio from every voice on your iPhone, shown with Male/Female and Default/Enhanced/Premium quality, with Preview, speed and pitch. Settings › Narrator Voice. More voices: iPhone Settings → Accessibility → Spoken Content → Voices → English (US). |
+| **Free Music** | Streams and saves only free, legal catalogs: Internet Archive, ccMixter, Radio Browser (internet radio) and LibriVox (public-domain audiobooks). Plays in the background. |
+| **Share with Lyrics** | A `.audioscribe` package holds the audio plus its synced lyrics, translation and artwork; open it on another iPhone running Melodia. |
+| **Kids Mode** | Only items a parent allowed, big tiles, no Online / Settings / delete; PIN-protected. |
+| **Wake-up alarm** | Wake to a song from your library (via a notification; see limits). |
+| **Duplicates & storage** | Find duplicate files and see what uses space. |
+| **Search inside audio** | Finds words said or sung inside your audio and jumps there. |
+| **Siri & Shortcuts** | 19 App Intents (10 with Siri phrases) and `melodia://` URL actions: play/pause/next, playlists, sleep timer, translate lyrics, voice note, Free Music, PDF to audio… See **[docs/SHORTCUTS.md](docs/SHORTCUTS.md)**. |
+| **Accessibility** | VoiceOver labels on the player controls, mini player, track rows and tiles (the scrubber is adjustable by swipe); titles, lyrics and translations follow Dynamic Type. |
+
+## Features (from earlier versions)
+
+| Feature | What it does |
+|---|---|
+| **Library & themes** | Scans DRM-free songs in the Music app, everything in Files › On My iPhone › Melodia, and any folder you add from Files. Groups items into themes (Faith & Worship, Learning, Arabic Music, Talks & Podcasts, …) from metadata and, once transcribed, from what is said. |
 | **Player** | AVAudioEngine playback with mini player, full-screen Now Playing, drag-to-seek scrubber, shuffle, repeat-one, AirPlay, Lock Screen / Control Center controls, background audio. Long audio (> 10 min) gets −15 s / +30 s buttons. |
 | **Live word captions** | Words light up as they are sung or spoken. Tap any word to jump to that moment. |
 | **Synced lyrics (LRCLIB)** | Songs get real time-synced lyrics from [LRCLIB](https://lrclib.net), including word-level timing when available. Matching works across Arabic and Latin spellings of names. |
-| **Song recognition** | If a song's name doesn't match, AudioScribe can identify it by sound (ShazamKit) and, with an optional Genius token, search lines it heard. |
+| **Song recognition** | If a song's name doesn't match, Melodia can identify it by sound (ShazamKit) and, with an optional Genius token, search lines it heard. |
 | **Speech transcription** | For non-songs or songs without lyrics: Apple's speech recognizer in parallel 45-second chunks, starting where you are listening. Auto-detects English, Arabic, Spanish, German (plus your phone's language). |
 | **Lyrics sync tools** | A timing ruler you can drag while the song plays, per-line "This Line Starts Now" anchors, and **Auto-Sync**, which listens and lines lyrics up with the singing. |
 | **Arabic translation** | Translates lyrics/transcripts to Arabic line by line with Google ML Kit on the device (free, offline after a one-time ~30 MB model download); MyMemory web service as a fallback; or "Translate with iPhone" using iOS's own Translate. |
@@ -40,9 +68,9 @@ Full walkthrough: **[docs/FEATURES.md](docs/FEATURES.md)**.
 
 ## Install (sideload)
 
-AudioScribe is not on the App Store. Install the IPA yourself:
+Melodia is not on the App Store. Install the IPA yourself:
 
-1. Download `AudioScribe.ipa` from this repository's **Releases** page (or build it, see [docs/BUILDING.md](docs/BUILDING.md)).
+1. Download `Melodia-v3.0.zip` from this repository's **Releases** page, unzip it in Files to get `Melodia-v3.0.ipa` (or build it, see [docs/BUILDING.md](docs/BUILDING.md)).
 2. Sign and install it with one of:
    - **[Sideloadly](https://sideloadly.io)** (Windows/macOS): connect the iPhone, drag the IPA in, sign in with your Apple ID, press Start.
    - **[AltStore](https://altstore.io)** / SideStore: open the IPA from Files with AltStore and install.
@@ -55,17 +83,20 @@ AudioScribe is not on the App Store. Install the IPA yourself:
 | Prompt | Why |
 |---|---|
 | **Media & Apple Music** | To list and play songs saved in the Music app. Without it, only files you import or add from Files appear. |
-| **Speech Recognition** | To transcribe audio that has no lyrics. Without it, synced lyrics still work. |
+| **Speech Recognition** | To transcribe audio that has no lyrics, and to check your words in Sing Along. Without it, synced lyrics still work. |
+| **Microphone** | Only when you record a voice note or use Sing Along. |
+| **Photos** | None needed: the Photos video picker only gives Melodia the videos you pick. |
+| **Notifications** | Only if you set the wake-up alarm. |
 
 Tips:
 - For **offline** Arabic transcription, add Arabic under **Settings › General › Keyboard › Dictation Languages**. With **Fast Mode** on (default) and an internet connection, Apple's server recognizer is used instead and needs no download.
-- Drop audio into **Files › On My iPhone › AudioScribe**, or tap **+** in Library to import files, add a folder, or download from a link.
+- Drop audio into **Files › On My iPhone › Melodia**, or tap **+** in Library to import files, add a folder, or download from a link.
 
 ## Requirements
 
 - iPhone (or iPad) on **iOS 16.1 or later**.
-- About 80 MB of space for the app (most of it is the bundled AI karaoke model), plus ~30 MB the first time you translate.
-- Internet is optional: needed for lyrics, artwork, Fast Mode transcription, translation model download, podcasts and the Online tab.
+- About 90 MB of space for the app (most of it is the bundled AI karaoke model), plus ~30 MB the first time you translate.
+- Internet is optional: needed for lyrics, artwork, Fast Mode transcription, translation model download, podcasts, Free Music and the Online tab.
 
 ## Known limitations
 
@@ -74,17 +105,28 @@ Tips:
 - **No CarPlay app screen.** A CarPlay audio app screen needs a restricted CarPlay entitlement from Apple. Playback still shows in CarPlay's standard Now Playing.
 - **YouTube background play is not supported.** The YouTube tab is YouTube's own mobile website; it pauses when the app leaves the foreground (background play is a YouTube Premium feature).
 - **No YouTube or Spotify downloading, by design.** There is no yt-dlp or similar. Downloading from YouTube or Spotify would break their terms of service and DRM, so "Download from Link" refuses those links.
-- **Spotify needs your own Client ID.** Create an app at [developer.spotify.com](https://developer.spotify.com/dashboard), add the redirect URI `audioscribe://spotify-callback`, tick iOS, and paste the Client ID into the Spotify tab. In development mode, add your Spotify account under the app's **User Management**. Songs play in the Spotify app; Spotify does not let other apps play or caption its audio.
+- **Spotify needs your own Client ID.** Create an app at [developer.spotify.com](https://developer.spotify.com/dashboard), add the redirect URI `audioscribe://spotify-callback` (unchanged), tick iOS, and paste the Client ID into the Spotify tab. In development mode, add your Spotify account under the app's **User Management**. Songs play in the Spotify app; Spotify does not let other apps play or caption its audio.
 - **Genius token is optional.** It only improves "find lyrics from heard words". Get one at [genius.com/api-clients](https://genius.com/api-clients).
 - **MyMemory fallback limits.** If ML Kit fails, translation falls back to the free MyMemory service: about 5,000 characters/day anonymously, about 50,000/day with an email in Settings › Translation. Requests are capped at ~500 characters each.
 - **Apple Music streaming / DRM songs** can't be played or transcribed by third-party apps; only songs downloaded as local, DRM-free files appear.
 - **Transcription runs while the app is open.**
 - **AI karaoke takes minutes per song** and runs on the CPU (the GPU's float16 math overflows in this model).
+- **Crossfade has no overlap.** Songs fade out and the next fades in; the two never play on top of each other.
+- **Sing Along scores words and timing, not pitch.** It compares what speech recognition hears with the lyrics.
+- **Kids Mode PIN is stored in UserDefaults**, not the Keychain. It keeps small children out of settings; it is not real security.
+- **Shortcuts may need the app launched once.** iOS lists App Intents only after the app has run, and Linux builds lack the App Intents metadata Xcode generates, so the actions may not appear at all; the `melodia://` URL actions always work ([docs/SHORTCUTS.md](docs/SHORTCUTS.md)).
+- **Free Music uses only free, legal catalogs** (Internet Archive, ccMixter, Radio Browser, LibriVox). Check each item's license before reusing it.
+- **The wake-up alarm rings through a notification** (a 29-second clip), so Silent mode and Focus can mute it; the full song plays only if the app is still running.
+- **PDF to audio uses Apple's voices** on the phone. Download a Premium/Enhanced voice in Settings › Accessibility › Spoken Content for a more natural sound. Very long PDFs take a while and keep the screen on.
+- **No Chromecast.** Videos cast with AirPlay only; the Google Cast SDK can't be linked in the Linux build.
+- **Video mode is separate from the audio engine.** EQ, boost, 3D sound and karaoke apply in Audio only mode; Video mode plays the file's original sound. A video without a sound track can only be played in Video mode. In Video mode, if you leave the app without Picture in Picture, the picture is detached so the sound keeps playing.
+- **Narrator voices** are the ones installed on your iPhone; Enhanced/Premium voices must be downloaded in iPhone Settings first. Only English (US) voices are listed in the narrator picker (the PDF screen still has a separate Arabic voice picker).
+- **Icons are loose PNGs.** The Linux build has no asset-catalog compiler, so the icon is shipped as PNG files listed in `Info.plist`.
 - **Live Lyrics** roll on the Lock Screen, in the Dynamic Island and in a Home Screen widget (the widget needs an App Group, which some sideloading tools may not register).
 
 ## Android version
 
-An Android port (Kotlin / Jetpack Compose, Android 8.0+) lives in **[`android/`](android/)**. See **[android/README.md](android/README.md)** for features, install and build instructions. It has synced lyrics, translation, artwork, podcasts, EQ and more, but no AI transcription or AI karaoke yet.
+**Melodia for Android**, an Android port (Kotlin / Jetpack Compose, Android 8.0+) lives in **[`android/`](android/)**. See **[android/README.md](android/README.md)** for features, install and build instructions. It has synced lyrics, translation, artwork, podcasts, EQ and more, but no AI transcription or AI karaoke yet.
 
 ## Building
 
@@ -97,6 +139,7 @@ The Google ML Kit binaries (`Vendor/MLKit/Frameworks`, `Vendor/MLKit/lib`) and t
 ## Documentation
 
 - [docs/FEATURES.md](docs/FEATURES.md): every feature and how to use it
+- [docs/SHORTCUTS.md](docs/SHORTCUTS.md): Siri, Shortcuts and `melodia://` URL actions
 - [docs/BUILDING.md](docs/BUILDING.md): build with Xcode or on Linux
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): file-by-file map and data flow
 - [docs/PRIVACY.md](docs/PRIVACY.md): what leaves the device
@@ -106,7 +149,7 @@ The Google ML Kit binaries (`Vendor/MLKit/Frameworks`, `Vendor/MLKit/lib`) and t
 
 ## Disclaimer
 
-AudioScribe is provided **as is, without warranty** of any kind (see [LICENSE](LICENSE)). It is an unofficial project and is **not affiliated with or endorsed by** Apple, Google, Spotify, YouTube, Shazam, Genius, Deezer, LRCLIB or MyMemory. Lyrics, artwork and translations come from third-party services and belong to their respective owners. Use it for personal listening with audio you own or have the rights to. The app does **not** download or rip YouTube or Spotify content. Translations and automatically generated transcripts may be inaccurate. Full text: [DISCLAIMER.md](DISCLAIMER.md).
+Melodia is provided **as is, without warranty** of any kind (see [LICENSE](LICENSE)). It is an unofficial project and is **not affiliated with or endorsed by** Apple, Google, Spotify, YouTube, Shazam, Genius, Deezer, LRCLIB or MyMemory. Lyrics, artwork and translations come from third-party services and belong to their respective owners. Use it for personal listening with audio you own or have the rights to. The app does **not** download or rip YouTube or Spotify content. Translations and automatically generated transcripts may be inaccurate. Full text: [DISCLAIMER.md](DISCLAIMER.md).
 
 ## License
 

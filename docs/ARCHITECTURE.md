@@ -1,4 +1,4 @@
-# AudioScribe for iOS: architecture
+# Melodia for iOS: architecture
 
 SwiftUI app (iOS 16.1+, Swift 5) built around a few `@MainActor` singletons that publish state to the views. There is no server; everything is stored on the device.
 
@@ -142,3 +142,14 @@ Sync bar / anchors ─► Library (syncAnchors, lyricsOffset) ─► LyricSync
 | ML Kit translation models | managed by ML Kit |
 | Settings, EQ, Genius token, MyMemory email, Spotify Client ID + refresh token, last track id, downloaded-episode ids | `UserDefaults` |
 | YouTube sign-in cookies | WKWebView default website data store |
+
+## Files added in 3.0 (Melodia)
+
+| File | What it holds |
+|---|---|
+| `PdfAudio.swift` | PDF to audio: PDFKit text + Vision OCR, cleaning, sentence splitting, `AVSpeechSynthesizer.write` into an AAC file with timed captions and chapters; `PdfAudioSheet` / `PdfRouteSheet` UI. |
+| `Narrator.swift` | English (US) narrator voice, speed and pitch (UserDefaults) and `NarratorSettingsView`. |
+| `VideoMode.swift` | Imported videos: `VideoMode` (AVPlayer for Video mode, AirPlay, end/time observers), `VideoScreen` / `SystemVideoPlayer` (AVPlayerViewController with PiP, detaches in the background), route picker, Photos video picker. Audio only mode uses the normal engine through `Player.cachedReadable`, which exports a video's sound to .m4a when needed. |
+| `Intents.swift` | `AppActions` (shared by App Intents and `melodia://` / `audioscribe://` URLs), 19 App Intents, the App Shortcuts provider and the Siri & Shortcuts help screen. |
+| `Features.swift` | Bookmarks, smart playlists, moods, search inside audio, Learn, speed picker and `SheetRouter` (feature sheets, tab switching and Now Playing requests from Shortcuts). |
+| `Alarm.swift`, `Cleanup.swift`, `FreeMusic.swift`, `KidsMode.swift`, `Mood.swift`, `SharePackage.swift`, `SingAlong.swift`, `SongInfo.swift`, `TalkTools.swift`, `LyricTools.swift`, `Franco.swift`, `VoiceNotes.swift`, `Zip.swift` | The other 3.0 features (see [FEATURES.md](FEATURES.md)). |

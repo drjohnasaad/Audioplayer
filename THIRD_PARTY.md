@@ -1,6 +1,6 @@
 # Third-party software, models and services
 
-AudioScribe's own source code is MIT-licensed (see [LICENSE](LICENSE)). It builds on, bundles, or talks to the components below, which keep their own licenses and terms. This file covers the iOS app at the repository root; the Android app's list is in [android/THIRD_PARTY.md](android/THIRD_PARTY.md).
+Melodia's own source code is MIT-licensed (see [LICENSE](LICENSE)). It builds on, bundles, or talks to the components below, which keep their own licenses and terms. This file covers the iOS app at the repository root; the Android app's list is in [android/THIRD_PARTY.md](android/THIRD_PARTY.md).
 
 ## Bundled in the app (IPA)
 
@@ -53,4 +53,4 @@ SwiftUI, AVFoundation / AVAudioEngine, MediaPlayer, Speech (`SFSpeechRecognizer`
 
 ## Trademarks
 
-Apple, iPhone, Apple Music, CarPlay, AirPlay, Shazam, Google, ML Kit, Android, YouTube, Spotify, Genius, Deezer and other names are trademarks of their respective owners. AudioScribe is not affiliated with or endorsed by any of them. See [DISCLAIMER.md](DISCLAIMER.md).
+Apple, iPhone, Apple Music, CarPlay, AirPlay, Shazam, Google, ML Kit, Android, YouTube, Spotify, Genius, Deezer and other names are trademarks of their respective owners. Melodia is not affiliated with or endorsed by any of them. See [DISCLAIMER.md](DISCLAIMER.md).

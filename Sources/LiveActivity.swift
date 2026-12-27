@@ -55,7 +55,7 @@ final class LiveActivityManager {
         if let a = anyActivity as? Activity<ScribeActivityAttributes> {
             Task { await a.update(using: state) }
         } else {
-            anyActivity = try? Activity.request(attributes: ScribeActivityAttributes(appName: "AudioScribe"),
+            anyActivity = try? Activity.request(attributes: ScribeActivityAttributes(appName: "Melodia"),
                                                 contentState: state, pushType: nil)
         }
     }

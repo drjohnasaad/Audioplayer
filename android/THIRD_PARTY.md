@@ -1,6 +1,6 @@
 # Third-party software and services (Android)
 
-AudioScribe for Android's own source code is MIT-licensed (see [LICENSE](LICENSE)). It depends on the libraries below (downloaded by Gradle at build time and packaged into the APK) and calls the listed web services. The iOS app's list is in [../THIRD_PARTY.md](../THIRD_PARTY.md).
+Melodia for Android's own source code is MIT-licensed (see [LICENSE](LICENSE)). It depends on the libraries below (downloaded by Gradle at build time and packaged into the APK) and calls the listed web services. The iOS app's list is in [../THIRD_PARTY.md](../THIRD_PARTY.md).
 
 ## Libraries packaged in the APK
 
@@ -38,4 +38,4 @@ Gradle 8.7 (Apache-2.0), Android Gradle Plugin 8.3.2 (Apache-2.0), Kotlin Gradle
 
 ## Trademarks
 
-Android, Google, ML Kit, Apple, iTunes, Deezer, Dropbox, Google Drive, YouTube, Spotify and other names are trademarks of their respective owners. AudioScribe is not affiliated with or endorsed by any of them. See [../DISCLAIMER.md](../DISCLAIMER.md).
+Android, Google, ML Kit, Apple, iTunes, Deezer, Dropbox, Google Drive, YouTube, Spotify and other names are trademarks of their respective owners. Melodia is not affiliated with or endorsed by any of them. See [../DISCLAIMER.md](../DISCLAIMER.md).

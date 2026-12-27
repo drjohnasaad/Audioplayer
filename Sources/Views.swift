@@ -16,9 +16,16 @@ struct TrackRow: View {
                 Text(track.displayArtist).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
+            if track.isVideo {
+                Image(systemName: "film").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Video")
+            }
             TranscriptBadge(state: track.transcriptState)
         }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(track.title), \(track.displayArtist)\(track.isVideo ? ", video" : "")")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityHint("Plays this track")
     }
 }
 
@@ -38,10 +45,14 @@ struct TranscriptBadge: View {
 struct TrackList: View {
     let title: String
     let tracks: [Track]
+    var album: Library.Album? = nil
     @EnvironmentObject var player: Player
 
     var body: some View {
         List {
+            if let album {
+                AlbumHeader(album: album).listRowSeparator(.hidden).listRowBackground(Color.clear)
+            }
             Section {
                 HStack(spacing: 12) {
                     Button { if let f = tracks.first { player.shuffle = false; player.play(f, in: tracks) } } label: {
@@ -68,6 +79,21 @@ struct TrackList: View {
 struct TrackMenu: View {
     let track: Track
     var body: some View {
+        if KidsMode.shared.enabled {
+            Button { Library.shared.toggleFavorite(track.id) } label: {
+                Label(track.favorite == true ? "Remove from Favorites" : "Add to Favorites", systemImage: track.favorite == true ? "heart.slash" : "heart")
+            }
+        } else {
+            fullMenu
+        }
+    }
+
+    @MainActor @ViewBuilder var fullMenu: some View {
+        Button { SheetRouter.shared.show(.info(track.id)) } label: { Label("Song Info", systemImage: "info.circle") }
+        Button { SharePackage.share(track.id) } label: { Label("Share with Lyrics", systemImage: "square.and.arrow.up") }
+        Button { KidsMode.shared.toggleAllowed(track.id) } label: {
+            Label(track.kidsOK == true ? "Remove from Kids Mode" : "Allow in Kids Mode", systemImage: track.kidsOK == true ? "checkmark.shield.fill" : "checkmark.shield")
+        }
         Button { Transcriber.shared.prioritize(track.id) } label: {
             Label("Transcribe Now", systemImage: "waveform.and.mic")
         }
@@ -99,6 +125,7 @@ struct LibraryView: View {
     @EnvironmentObject var player: Player
     @State private var showFolderPicker = false
     @State private var showFilePicker = false
+    @State private var showPhotosPicker = false
     @State private var showLink = false
     @State private var linkText = ""
     @ObservedObject private var linker = LinkDownloader.shared
@@ -111,29 +138,9 @@ struct LibraryView: View {
 
                     if !library.tracks.isEmpty {
                         HomeHeader()
-                        VStack(spacing: 0) {
-                            NavigationLink { TrackList(title: "Recently Played", tracks: library.recentlyPlayed) } label: {
-                                LibraryLink(icon: "clock.arrow.circlepath", title: "Recently Played", count: library.recentlyPlayed.count)
-                            }
-                            Divider().padding(.leading, 52)
-                            NavigationLink { TrackList(title: "Favorites", tracks: library.favorites) } label: {
-                                LibraryLink(icon: "heart.fill", title: "Favorites", count: library.favorites.count)
-                            }
-                            Divider().padding(.leading, 52)
-                            NavigationLink { TrackList(title: "Songs", tracks: library.tracks.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }) } label: {
-                                LibraryLink(icon: "music.note", title: "Songs", count: library.tracks.count)
-                            }
-                            Divider().padding(.leading, 52)
-                            NavigationLink { AlbumsGrid() } label: {
-                                LibraryLink(icon: "square.stack", title: "Albums", count: library.albums.count)
-                            }
-                            Divider().padding(.leading, 52)
-                            NavigationLink { TrackList(title: "Transcribed", tracks: library.tracks.filter { $0.transcriptState == .done }) } label: {
-                                LibraryLink(icon: "text.quote", title: "Transcribed", count: library.tracks.filter { $0.transcriptState == .done }.count)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal)
+                        LibraryLinks()
+
+                        SmartPlaylistsShelf()
 
                         ForEach(library.themes, id: \.self) { theme in
                             ThemeShelf(theme: theme, tracks: library.tracks(inTheme: theme))
@@ -157,11 +164,15 @@ struct LibraryView: View {
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     Menu {
-                        Button { showFilePicker = true } label: { Label("Import Audio Files", systemImage: "doc.badge.plus") }
+                        Button { showFilePicker = true } label: { Label("Import Audio or Video Files", systemImage: "doc.badge.plus") }
+                        Button { showPhotosPicker = true } label: { Label("Import Videos from Photos", systemImage: "film.stack") }
                         Button { showFolderPicker = true } label: { Label("Add a Folder to Scan", systemImage: "folder.badge.plus") }
+                        Button { SheetRouter.shared.show(.pdf(nil)) } label: { Label("Make Audio from PDF", systemImage: "doc.richtext") }
                         Button { linkText = UIPasteboard.general.string ?? ""; showLink = true } label: { Label("Download from Link", systemImage: "link.badge.plus") }
                         Button { Task { await library.scan() } } label: { Label("Rescan", systemImage: "arrow.clockwise") }
                     } label: { Image(systemName: "plus.circle.fill").font(.title3) }
+                    .accessibilityLabel("Add music")
+                    .accessibilityHint("Import files, add a folder, make audio from a PDF, or download from a link")
                 }
                 ToolbarItem(placement: .navigationBarLeading) {
                     if library.isScanning || linker.active != nil { ProgressView() }
@@ -178,9 +189,10 @@ struct LibraryView: View {
             .fileImporter(isPresented: $showFolderPicker, allowedContentTypes: [.folder]) { result in
                 if case .success(let url) = result { library.addFolder(url) }
             }
-            .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.audio], allowsMultipleSelection: true) { result in
+            .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.audio] + VideoMode.movieTypes, allowsMultipleSelection: true) { result in
                 if case .success(let urls) = result { library.importFiles(urls) }
             }
+            .modifier(PhotosVideoImporter(isPresented: $showPhotosPicker))
         }
     }
 }
@@ -204,7 +216,7 @@ struct EmptyLibrary: View {
         VStack(spacing: 12) {
             Image(systemName: "music.note.list").font(.system(size: 56)).foregroundStyle(.secondary)
             Text("No Audio Yet").font(.title2.bold())
-            Text("Songs saved in your Music app show up here automatically. You can also tap + to import files or add a folder from Files, or drop audio into Files › On My iPhone › AudioScribe.")
+            Text("Songs saved in your Music app show up here automatically. You can also tap + to import files or add a folder from Files, or drop audio into Files › On My iPhone › Melodia.")
                 .multilineTextAlignment(.center).foregroundStyle(.secondary)
         }
         .padding(40).frame(maxWidth: .infinity)
@@ -217,11 +229,19 @@ struct Tile: View {
         GeometryReader { geo in
             VStack(alignment: .leading, spacing: 4) {
                 ArtworkView(track: track, size: geo.size.width, corner: 10)
+                    .overlay(alignment: .bottomTrailing) {
+                        if track.isVideo {
+                            Image(systemName: "film.fill").font(.caption.weight(.bold)).foregroundStyle(.white)
+                                .padding(6).background(.black.opacity(0.6), in: RoundedRectangle(cornerRadius: 6)).padding(6)
+                        }
+                    }
                 Text(track.title).font(.subheadline).lineLimit(1)
                 Text(track.displayArtist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .aspectRatio(0.78, contentMode: .fit)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(track.title), \(track.displayArtist)\(track.isVideo ? ", video" : "")")
     }
 }
 
@@ -266,7 +286,7 @@ struct AlbumsGrid: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 16), GridItem(.flexible())], spacing: 16) {
                 ForEach(library.albums) { album in
-                    NavigationLink { TrackList(title: album.name, tracks: album.tracks) } label: {
+                    NavigationLink { TrackList(title: album.name, tracks: album.tracks.sorted { (Int($0.info?.trackNumber ?? "") ?? 999, $0.title) < (Int($1.info?.trackNumber ?? "") ?? 999, $1.title) }, album: album) } label: {
                         GeometryReader { geo in
                             VStack(alignment: .leading, spacing: 4) {
                                 ArtworkView(track: album.tracks.first(where: { $0.artworkFile != nil }) ?? album.tracks.first, size: geo.size.width, corner: 10)
@@ -290,8 +310,11 @@ struct AlbumsGrid: View {
 
 struct ThemesView: View {
     @EnvironmentObject var library: Library
+    var embedded = false
     var body: some View {
-        NavigationStack {
+        if embedded { content } else { NavigationStack { content } }
+    }
+    var content: some View {
             ScrollView {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible())], spacing: 14) {
                     ForEach(library.themes, id: \.self) { theme in
@@ -320,7 +343,6 @@ struct ThemesView: View {
                 Color.clear.frame(height: 80)
             }
             .navigationTitle("Themes")
-        }
     }
 }
 
@@ -330,35 +352,41 @@ struct SearchView: View {
     @EnvironmentObject var library: Library
     @EnvironmentObject var player: Player
     @State private var query = ""
+    @State private var wordHits: [WordHit] = []
 
-    struct Hit: Identifiable { let track: Track; let line: String?; var id: String { track.id } }
-
-    var results: [Hit] {
+    var titleHits: [Track] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return [] }
-        return library.tracks.compactMap { t in
-            if t.title.lowercased().contains(q) || t.artist.lowercased().contains(q) || t.album.lowercased().contains(q) { return Hit(track: t, line: nil) }
-            if let line = t.transcript.first(where: { $0.text.lowercased().contains(q) }) { return Hit(track: t, line: line.text) }
-            return nil
-        }
+        let pool = KidsMode.shared.enabled ? library.tracks.filter { $0.kidsOK == true } : library.tracks
+        return pool.filter { $0.title.lowercased().contains(q) || $0.artist.lowercased().contains(q) || $0.album.lowercased().contains(q) }
     }
 
     var body: some View {
         NavigationStack {
             List {
-                ForEach(results) { item in
-                    VStack(alignment: .leading, spacing: 4) {
-                        TrackRow(track: item.track)
-                        if let line = item.line {
-                            Text("“\(line)”").font(.caption).foregroundStyle(.secondary).lineLimit(2).padding(.leading, 60)
+                if !titleHits.isEmpty {
+                    Section("Songs") {
+                        ForEach(titleHits) { t in
+                            TrackRow(track: t).onTapGesture { player.play(t, in: titleHits) }.contextMenu { TrackMenu(track: t) }
                         }
                     }
-                    .onTapGesture {
-                        player.play(item.track, in: results.map(\.track))
-                        if let line = item.line, let seg = item.track.transcript.first(where: { $0.text == line }) {
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { player.seek(seg.start) }
+                }
+                if !wordHits.isEmpty {
+                    Section {
+                        ForEach(wordHits) { h in
+                            Button { player.play(h.track, in: [h.track], startAt: h.time) } label: {
+                                HStack(alignment: .top, spacing: 12) {
+                                    ArtworkView(track: h.track, size: 40, corner: 5)
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text("\(h.track.title) — \(fmtTime(h.time))").font(.subheadline.weight(.semibold)).lineLimit(1)
+                                        Text(h.context).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                                            .environment(\.layoutDirection, h.track.isRTL ? .rightToLeft : .leftToRight)
+                                    }
+                                }
+                            }
+                            .buttonStyle(.plain)
                         }
-                    }
+                    } header: { Text("In the audio · \(wordHits.count) moment\(wordHits.count == 1 ? "" : "s")") }
                 }
                 Color.clear.frame(height: 70).listRowSeparator(.hidden)
             }
@@ -368,13 +396,20 @@ struct SearchView: View {
                     VStack(spacing: 10) {
                         Image(systemName: "magnifyingglass").font(.system(size: 44)).foregroundStyle(.secondary)
                         Text("Search Your Audio").font(.title2.bold())
-                        Text("Find songs by name, or find the moment someone said something.")
+                        Text("Find songs by name, or every moment a word was said or sung, across all lyrics and transcripts. Tap a result to play from that second.")
                             .multilineTextAlignment(.center).foregroundStyle(.secondary)
                     }.padding(40)
                     .allowsHitTesting(false)
                 }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Songs, artists, or spoken words")
+            .task(id: query) {
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled else { return }
+                let q = query
+                let pool = KidsMode.shared.enabled ? library.tracks.filter { $0.kidsOK == true } : library.tracks
+                wordHits = q.trimmingCharacters(in: .whitespaces).count < 2 ? [] : await Task.detached(priority: .userInitiated) { AudioSearch.search(q, in: pool) }.value
+            }
             .navigationTitle("Search")
         }
     }
@@ -393,10 +428,20 @@ struct SettingsView: View {
     @AppStorage("translateEmail") private var translateEmail = ""
     @AppStorage("geniusToken") private var geniusToken = ""
     @AppStorage("liveLyrics") private var liveLyrics = true
+    @AppStorage("crossfadeSeconds") private var crossfade = 0.0
+    @AppStorage("gapless") private var gapless = true
+    @AppStorage("showFranco") private var showFranco = true
+    @AppStorage("francoQaf") private var francoQaf = false
+    @AppStorage("francoKh5") private var francoKh5 = true
+    @AppStorage("lyricsLayout") private var lyricsLayout = "stacked"
+    @AppStorage("showTranslation") private var showTranslation = true
+    @AppStorage("creditsOnline") private var creditsOnline = true
+    @AppStorage("moodAnalysis") private var moodAnalysis = true
 
     var body: some View {
         NavigationStack {
             Form {
+                Group {
                 Section {
                     Toggle(isOn: $autoTranscribe) { Label("Transcribe Automatically", systemImage: "waveform.badge.mic") }
                     Picker(selection: $language) {
@@ -431,18 +476,62 @@ struct SettingsView: View {
                     Toggle(isOn: $liveLyrics) { Label("Lyrics on Lock Screen & Dynamic Island", systemImage: "platter.filled.top.iphone") }
                         .onChange(of: liveLyrics) { _ in LiveActivityManager.shared.settingChanged() }
                 } header: { Label("Live Lyrics", systemImage: "text.bubble") } footer: {
-                    Text("Add the Live Lyrics widget to your Home Screen too: touch and hold the Home Screen, tap +, and search AudioScribe.")
+                    Text("Add the Live Lyrics widget to your Home Screen too: touch and hold the Home Screen, tap +, and search Melodia.")
                 }
                 Section {
                     SecureField("Genius access token (optional)", text: $geniusToken).textInputAutocapitalization(.never)
                 } header: { Label("Find Lyrics by Heard Words", systemImage: "text.magnifyingglass") } footer: {
-                    Text("When a song's name doesn't match, AudioScribe listens to it (Shazam) and, with a free Genius token, searches the lines it heard. Get a token at genius.com/api-clients: create an app, then Generate Access Token.")
+                    Text("When a song's name doesn't match, Melodia listens to it (Shazam) and, with a free Genius token, searches the lines it heard. Get a token at genius.com/api-clients: create an app, then Generate Access Token.")
                 }
                 Section {
                     TextField("Email (optional)", text: $translateEmail).keyboardType(.emailAddress).textInputAutocapitalization(.never)
                 } header: { Label("Translation", systemImage: "character.book.closed.ar") } footer: {
                     Text("Lyrics translate to Arabic on your iPhone with Google ML Kit: free, unlimited, and offline after a one-time ~30 MB download. MyMemory is only a backup if that fails; an email here raises its daily limit. Each song is translated once and saved.")
                 }
+                }
+                Group {
+                Section {
+                    VStack(alignment: .leading) {
+                        Label(crossfade == 0 ? "Crossfade: Off" : "Crossfade: \(Int(crossfade)) s", systemImage: "arrow.left.arrow.right")
+                        Slider(value: $crossfade, in: 0...12, step: 1)
+                    }
+                    Toggle(isOn: $gapless) { Label("Gapless Playback", systemImage: "infinity") }
+                        .disabled(crossfade > 0)
+                } header: { Label("Playback", systemImage: "play.circle") } footer: {
+                    Text("Crossfade fades the end of a song out and the next one in. Gapless (when crossfade is off) starts the next file the instant the last one ends, for live albums and DJ mixes. Speed (0.5×–2×, pitch kept) is in Now Playing › •••; podcasts and long audio remember their speed.")
+                }
+                Section {
+                    Toggle(isOn: $showTranslation) { Label("Show Translation Under Lyrics", systemImage: "character.book.closed.ar") }
+                    Toggle(isOn: $showFranco) { Label("Franco-Arabic Under Arabic Lyrics", systemImage: "textformat.abc") }
+                    Picker(selection: $lyricsLayout) {
+                        Text("Stacked").tag("stacked")
+                        Text("Side by Side").tag("columns")
+                    } label: { Label("Layout", systemImage: "rectangle.split.2x1") }
+                    Toggle(isOn: $francoQaf) { Label("Write ق as q (instead of 2)", systemImage: "character") }
+                    Toggle(isOn: $francoKh5) { Label("Write خ as 5 (instead of kh)", systemImage: "character") }
+                } header: { Label("Lyrics Display", systemImage: "text.alignleft") } footer: {
+                    Text("Arabic songs can show the Arabic, an English translation and Franco (Latin letters: ع=3, ح=7, ق=2, خ=5) together. Franco is made by rules on your iPhone, so short vowels are a best guess.")
+                }
+                Section {
+                    Toggle(isOn: $creditsOnline) { Label("Look Up Credits Online", systemImage: "person.2.wave.2") }
+                } header: { Label("Song Info", systemImage: "info.circle") } footer: {
+                    Text("Song Info reads the file's own tags first, then fills gaps (year, genre, album, composer, lyricist) from the free iTunes Search API and MusicBrainz. Only the title and artist are sent.")
+                }
+                Section {
+                    Toggle(isOn: $moodAnalysis) { Label("Sort Songs by Mood", systemImage: "waveform.path") }
+                        .onChange(of: moodAnalysis) { on in if on { MoodAnalyzer.shared.analyzeAll() } }
+                    NavigationLink { MoodsView() } label: { Label("Mood Mixes", systemImage: "sparkles") }
+                } header: { Label("Moods", systemImage: "face.smiling.inverse") }
+                Section {
+                    NavigationLink { AlarmView() } label: { Label("Wake-Up Alarm", systemImage: "alarm") }
+                    NavigationLink { VoiceNotesView() } label: { Label("Voice Notes Studio", systemImage: "mic") }
+                    NavigationLink { StorageView() } label: { Label("Storage & Duplicates", systemImage: "internaldrive") }
+                    NavigationLink { ShortcutsHelpView() } label: { Label("Siri & Shortcuts", systemImage: "wand.and.rays") }
+                    NavigationLink { NarratorSettingsView() } label: { Label("Narrator Voice (PDF to Audio)", systemImage: "person.wave.2") }
+                } header: { Label("Tools", systemImage: "wrench.and.screwdriver") }
+                }
+                Group {
+                KidsModeSettings()
                 Section {
                     NavigationLink { SoundView() } label: { Label("Equalizer, Boost & 3D Sound", systemImage: "slider.vertical.3") }
                 } header: { Label("Sound", systemImage: "hifispeaker.2.fill") }
@@ -458,6 +547,7 @@ struct SettingsView: View {
                         for t in library.tracks { library.update(t.id) { $0.theme = ThemeClassifier.classify(track: $0) } }
                     } label: { Label("Re-sort Themes", systemImage: "square.grid.3x3.square") }
                 } header: { Label("Library", systemImage: "books.vertical.fill") }
+                }
             }
             .navigationTitle("Settings")
         }
@@ -485,13 +575,13 @@ struct HomeHeader: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(greeting).font(.system(size: 26, weight: .bold)).padding(.horizontal)
+            Text(greeting).font(.title.weight(.bold)).padding(.horizontal)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(library.themes, id: \.self) { theme in
                         NavigationLink { TrackList(title: theme, tracks: library.tracks(inTheme: theme)) } label: {
                             Label(theme, systemImage: ThemeStyle.icon(theme))
-                                .font(.system(size: 13, weight: .semibold))
+                                .font(.footnote.weight(.semibold))
                                 .padding(.horizontal, 14).padding(.vertical, 8)
                                 .background(Theme.card, in: Capsule())
                                 .foregroundStyle(.white)
@@ -506,7 +596,7 @@ struct HomeHeader: View {
                     Button { player.play(t, in: library.tracks) } label: {
                         HStack(spacing: 10) {
                             ArtworkView(track: t, size: 56, corner: 0)
-                            Text(t.title).font(.system(size: 13, weight: .bold)).lineLimit(2)
+                            Text(t.title).font(.footnote.weight(.bold)).lineLimit(2)
                                 .multilineTextAlignment(.leading)
                             Spacer(minLength: 0)
                             if player.current?.id == t.id && player.isPlaying {
@@ -532,5 +622,45 @@ struct HomeHeader: View {
             }
             .padding(.horizontal)
         }
+    }
+}
+
+
+struct LibraryLinks: View {
+    @EnvironmentObject var library: Library
+    var body: some View {
+                        VStack(spacing: 0) {
+                            NavigationLink { TrackList(title: "Recently Played", tracks: library.recentlyPlayed) } label: {
+                                LibraryLink(icon: "clock.arrow.circlepath", title: "Recently Played", count: library.recentlyPlayed.count)
+                            }
+                            Divider().padding(.leading, 52)
+                            NavigationLink { TrackList(title: "Favorites", tracks: library.favorites) } label: {
+                                LibraryLink(icon: "heart.fill", title: "Favorites", count: library.favorites.count)
+                            }
+                            Divider().padding(.leading, 52)
+                            NavigationLink { TrackList(title: "Songs", tracks: library.tracks.sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }) } label: {
+                                LibraryLink(icon: "music.note", title: "Songs", count: library.tracks.count)
+                            }
+                            Divider().padding(.leading, 52)
+                            NavigationLink { AlbumsGrid() } label: {
+                                LibraryLink(icon: "square.stack", title: "Albums", count: library.albums.count)
+                            }
+                            Divider().padding(.leading, 52)
+                            NavigationLink { TrackList(title: "Transcribed", tracks: library.tracks.filter { $0.transcriptState == .done }) } label: {
+                                LibraryLink(icon: "text.quote", title: "Transcribed", count: library.tracks.filter { $0.transcriptState == .done }.count)
+                            }
+                            Group {
+                            Divider().padding(.leading, 52)
+                            NavigationLink { BookmarksView() } label: {
+                                LibraryLink(icon: "bookmark.fill", title: "Bookmarks", count: library.tracks.reduce(0) { $0 + ($1.bookmarks?.count ?? 0) })
+                            }
+                            Divider().padding(.leading, 52)
+                            NavigationLink { VoiceNotesView() } label: {
+                                LibraryLink(icon: "mic.fill", title: "Voice Notes", count: library.tracks.filter { $0.theme == "Voice Notes" || $0.location.contains("/Voice Notes/") }.count)
+                            }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .padding(.horizontal)
     }
 }

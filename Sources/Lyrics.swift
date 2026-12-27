@@ -184,7 +184,7 @@ enum Lyrics {
         c.queryItems = params.map { URLQueryItem(name: $0.key, value: $0.value) }
         guard let url = c.url else { return [] }
         var req = URLRequest(url: url)
-        req.setValue("AudioScribe/2.7 (personal iOS app)", forHTTPHeaderField: "User-Agent")
+        req.setValue("Melodia/3.0 (personal iOS app)", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 12
         guard let (data, _) = try? await URLSession.shared.data(for: req),
               let items = try? JSONDecoder().decode([Item].self, from: data) else { return [] }

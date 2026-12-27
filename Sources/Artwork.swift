@@ -152,6 +152,9 @@ final class Artwork: ObservableObject {
         }
     }
 
+    /// Cover that came inside a shared .audioscribe package.
+    func setImported(_ data: Data, id: String) { _ = store(data, id: id, source: "embedded") }
+
     private func store(_ data: Data, id: String, source: String) -> Bool {
         guard let img = UIImage(data: data), img.size.width >= 60,
               let jpg = img.jpegData(compressionQuality: 0.88) else { return false }
@@ -389,7 +392,7 @@ final class Artwork: ObservableObject {
                         .init(name: "iiprop", value: "url|mime|size"), .init(name: "iiurlwidth", value: "800"), .init(name: "format", value: "json")]
         guard let url = c.url else { return nil }
         var req = URLRequest(url: url)
-        req.setValue("AudioScribe/2.12 (https://github.com/drjohnasaad/Audioplayer)", forHTTPHeaderField: "User-Agent")
+        req.setValue("Melodia/3.0 (https://github.com/drjohnasaad/Melodia)", forHTTPHeaderField: "User-Agent")
         req.timeoutInterval = 12
         guard let (data, _) = try? await URLSession.shared.data(for: req),
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -401,7 +404,7 @@ final class Artwork: ObservableObject {
                   let w = info["width"] as? Int, let h = info["height"] as? Int, w >= 400, h >= 300,
                   Double(max(w, h)) / Double(min(w, h)) < 2.2,
                   let thumb = info["thumburl"] as? String, let u = URL(string: thumb) else { continue }
-            var r = URLRequest(url: u); r.setValue("AudioScribe/2.12", forHTTPHeaderField: "User-Agent"); r.timeoutInterval = 15
+            var r = URLRequest(url: u); r.setValue("Melodia/3.0", forHTTPHeaderField: "User-Agent"); r.timeoutInterval = 15
             if let (img, _) = try? await URLSession.shared.data(for: r), let ui = UIImage(data: img) { return ui }
         }
         return nil

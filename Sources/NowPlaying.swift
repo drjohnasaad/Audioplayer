@@ -12,6 +12,7 @@ struct MiniPlayer: View {
                 ArtworkView(track: library.track(t.id) ?? t, size: 44, corner: 6)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        .accessibilityLabel("Now playing: \(t.title)")
                     if let line = currentLine(library.track(t.id) ?? t, time: player.time) {
                         Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     } else {
@@ -20,9 +21,11 @@ struct MiniPlayer: View {
                 }
                 Spacer()
                 Button { player.toggle() } label: {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title2)
+                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill").font(.title2).frame(width: 44, height: 44)
                 }
-                Button { player.next() } label: { Image(systemName: "forward.fill").font(.title3) }
+                .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
+                Button { player.next() } label: { Image(systemName: "forward.fill").font(.title3).frame(width: 44, height: 44) }
+                    .accessibilityLabel("Next track")
             }
             .foregroundStyle(.primary)
             .buttonStyle(.plain)
@@ -52,6 +55,9 @@ struct NowPlayingView: View {
     @AppStorage("showLyrics") private var showTranscript = true
     @State private var showSound = false
     @State private var showLyricsText = false
+    @State private var addingBookmark = false
+    @State private var bookmarkNote = ""
+    @ObservedObject private var video = VideoMode.shared
 
     var track: Track? { player.current.flatMap { library.track($0.id) } ?? player.current }
 
@@ -72,11 +78,22 @@ struct NowPlayingView: View {
                         Spacer(minLength: 0)
                     }
 
+                    if t.isVideo { VideoModeToggle() }
+
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(t.title).font(.system(size: 22, weight: .bold)).lineLimit(1)
-                            Text(t.displayArtist).font(.system(size: 16, weight: .medium)).opacity(0.7).lineLimit(1)
+                            Text(t.title).font(.title2.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                            HStack(spacing: 6) {
+                                Text(t.displayArtist).font(.callout.weight(.medium)).opacity(0.7).lineLimit(1)
+                                if player.rate != 1 {
+                                    Text(String(format: "%.3g×", player.rate)).font(.caption.weight(.bold))
+                                        .padding(.horizontal, 6).padding(.vertical, 2).background(Capsule().fill(.white.opacity(0.18)))
+                                }
+                                if player.loopOn { Image(systemName: "repeat").font(.caption.weight(.bold)).opacity(0.8) }
+                            }
                         }
+                        .contentShape(Rectangle())
+                        .onTapGesture { if !KidsMode.shared.enabled { SheetRouter.shared.show(.info(t.id)) } }
                         Spacer()
                         Button { withAnimation(.spring(response: 0.3, dampingFraction: 0.5)) { library.toggleFavorite(t.id) } } label: {
                             Image(systemName: t.favorite == true ? "heart.fill" : "heart")
@@ -84,8 +101,12 @@ struct NowPlayingView: View {
                                 .scaleEffect(t.favorite == true ? 1.1 : 1)
                                 .frame(width: 44, height: 44)
                         }
+                        .accessibilityLabel(t.favorite == true ? "Remove from Favorites" : "Add to Favorites")
+                        if !KidsMode.shared.enabled {
                         Menu { TrackMenu(track: t) } label: {
                             Image(systemName: "ellipsis.circle.fill").font(.title2).symbolRenderingMode(.hierarchical)
+                        }
+                        .accessibilityLabel("More options")
                         }
                     }
 
@@ -103,8 +124,10 @@ struct NowPlayingView: View {
                                 .overlay(alignment: .bottom) { if player.shuffle { Circle().fill(Theme.accent).frame(width: 4, height: 4).offset(y: 10) } }
                                 .frame(width: 44, height: 44)
                         }
+                        .accessibilityLabel("Shuffle")
+                        .accessibilityValue(player.shuffle ? "On" : "Off")
                         Spacer()
-                        TransportButton(icon: long ? "gobackward.15" : "backward.end.fill", size: 30) {
+                        TransportButton(icon: long ? "gobackward.15" : "backward.end.fill", size: 30, label: long ? "Back 15 seconds" : "Previous track") {
                             long ? player.skip(-15) : player.previous()
                         }
                         Spacer()
@@ -126,8 +149,9 @@ struct NowPlayingView: View {
                             .animation(.spring(response: 0.3, dampingFraction: 0.6), value: player.isPlaying)
                         }
                         .buttonStyle(PressScale())
+                        .accessibilityLabel(player.isPlaying ? "Pause" : "Play")
                         Spacer()
-                        TransportButton(icon: long ? "goforward.30" : "forward.end.fill", size: 30) {
+                        TransportButton(icon: long ? "goforward.30" : "forward.end.fill", size: 30, label: long ? "Forward 30 seconds" : "Next track") {
                             long ? player.skip(30) : player.next()
                         }
                         Spacer()
@@ -137,6 +161,8 @@ struct NowPlayingView: View {
                                 .overlay(alignment: .bottom) { if player.repeatOne { Circle().fill(Theme.accent).frame(width: 4, height: 4).offset(y: 10) } }
                                 .frame(width: 44, height: 44)
                         }
+                        .accessibilityLabel("Repeat this song")
+                        .accessibilityValue(player.repeatOne ? "On" : "Off")
                     }
 
                     VolumeBar().frame(height: 34)
@@ -148,6 +174,7 @@ struct NowPlayingView: View {
                         BottomIcon(icon: showTranscript ? "quote.bubble.fill" : "quote.bubble", on: showTranscript) {
                             withAnimation(.spring()) { showTranscript.toggle() }
                         }
+                        .accessibilityLabel(showTranscript ? "Hide lyrics" : "Show lyrics")
                         Spacer()
                         TranslateButton(track: t, showLyrics: $showTranscript)
                         Spacer()
@@ -163,15 +190,38 @@ struct NowPlayingView: View {
                         } label: {
                             BottomIconLabel(icon: player.voiceMode.icon, on: player.voiceMode != .original)
                         }
+                        .accessibilityLabel("Voice and karaoke")
+                        .accessibilityValue(player.voiceMode.title)
                         Spacer()
                         BottomIcon(icon: player.spatial3D ? "airpodspro" : "slider.vertical.3", on: player.spatial3D || player.boostDB > 0) { showSound = true }
+                            .accessibilityLabel("Sound settings")
                         Spacer()
                         Group {
                         SleepMenu()
                         Spacer()
-                        AirPlayButton().frame(width: 30, height: 30)
+                        AirPlayButton().frame(width: 30, height: 30).accessibilityLabel("AirPlay")
                         Spacer()
                         Menu {
+                            if !KidsMode.shared.enabled {
+                                Button { SheetRouter.shared.show(.info(t.id)) } label: { Label("Song Info", systemImage: "info.circle") }
+                                Button { bookmarkNote = ""; addingBookmark = true } label: { Label("Add Bookmark at \(fmtTime(player.time))", systemImage: "bookmark") }
+                                Button { SheetRouter.shared.show(.bookmarks(t.id)) } label: { Label("Bookmarks (\(t.bookmarks?.count ?? 0))", systemImage: "bookmark.circle") }
+                            }
+                            Menu {
+                                ForEach(Player.speeds, id: \.self) { sp in
+                                    Button { player.setRate(sp) } label: { Text(String(format: "%.3g×", sp) + (abs(player.rate - sp) < 0.01 ? "  ✓" : "")) }
+                                }
+                            } label: { Label("Speed (\(String(format: "%.3g×", player.rate)))", systemImage: "speedometer") }
+                            Button { SheetRouter.shared.show(.learn) } label: { Label("Learn This Song (A–B loop, slow)", systemImage: "graduationcap") }
+                            if !t.transcript.isEmpty {
+                                Button { SheetRouter.shared.show(.sing) } label: { Label("Sing Along (score)", systemImage: "music.mic") }
+                            }
+                            if !KidsMode.shared.enabled {
+                                if !t.transcript.isEmpty {
+                                    Button { SheetRouter.shared.show(.talk(t.id)) } label: { Label("Summary, Chapters & Verses", systemImage: "list.bullet.rectangle") }
+                                }
+                                Button { SharePackage.share(t.id) } label: { Label("Share with Lyrics", systemImage: "square.and.arrow.up") }
+                            }
                             if !t.transcript.isEmpty {
                                 Button { showLyricsText = true } label: { Label("Translate with iPhone (unlimited)", systemImage: "character.bubble") }
                             }
@@ -205,7 +255,16 @@ struct NowPlayingView: View {
             }
             .presentationDragIndicator(.hidden)
             .sheet(isPresented: $showSound) { SoundView().environmentObject(player) }
+            .fullScreenCover(isPresented: Binding(get: { video.active }, set: { if !$0 { player.exitVideo() } })) {
+                VideoScreen().environmentObject(player)
+            }
             .sheet(isPresented: $showLyricsText) { LyricsTextSheet(track: t) }
+            .modifier(RoutedSheets(inNowPlaying: true))
+            .alert("Add Bookmark", isPresented: $addingBookmark) {
+                TextField("Note (optional)", text: $bookmarkNote)
+                Button("Add") { library.addBookmark(t.id, at: player.time, note: bookmarkNote) }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text("At \(fmtTime(player.time))") }
         }
     }
 
@@ -264,6 +323,18 @@ struct Scrubber: View {
                 Text("-" + fmtTime(max(duration - shown, 0)))
             }
             .font(.caption.monospacedDigit()).opacity(0.7)
+            .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Position")
+        .accessibilityValue("\(fmtTime(shown)) of \(fmtTime(duration))")
+        .accessibilityAdjustableAction { dir in
+            guard duration > 0 else { return }
+            switch dir {
+            case .increment: onSeek(min(time + 15, duration))
+            case .decrement: onSeek(max(time - 15, 0))
+            @unknown default: break
+            }
         }
     }
 }
@@ -303,6 +374,8 @@ struct TranscriptView: View {
     @EnvironmentObject var player: Player
     @EnvironmentObject var transcriber: Transcriber
     @AppStorage("showTranslation") private var showTranslation = true
+    @AppStorage("showFranco") private var showFranco = true
+    @AppStorage("lyricsLayout") private var lyricsLayout = "stacked"
     @ObservedObject private var art = Artwork.shared
     @State private var showSyncBar = false
 
@@ -342,7 +415,9 @@ struct TranscriptView: View {
                         LazyVStack(alignment: .leading, spacing: 20) {
                             ForEach(Array(ls.enumerated()), id: \.element.id) { idx, line in
                                 LyricLineView(trackID: track.id, sync: sync, line: line, idx: idx, active: active, now: now, rtl: track.isRTL,
-                                              translation: showTranslation ? track.translation.flatMap { line.id < $0.count ? $0[line.id] : nil } : nil)
+                                              translation: showTranslation ? lineTranslation(line.id) : nil,
+                                              franco: showFranco ? lineFranco(line) : nil,
+                                              columns: lyricsLayout == "columns")
                                     .id(line.id)
                             }
                             if track.transcriptState == .running || track.transcriptState == .queued {
@@ -422,6 +497,20 @@ struct TranscriptView: View {
         }
     }
 
+    /// Arabic songs show the English translation; others show the Arabic one.
+    func lineTranslation(_ i: Int) -> String? {
+        let arr = track.isRTL ? track.translationEN : track.translation
+        return arr.flatMap { i < $0.count ? $0[i] : nil }
+    }
+
+    /// Franco under Arabic lyrics (or under the Arabic translation of other songs when it's shown).
+    func lineFranco(_ line: Line) -> String? {
+        if track.isRTL || Franco.containsArabic(line.words.first?.text ?? "") {
+            return Franco.transliterate(line.words.map(\.text).joined(separator: " "))
+        }
+        return nil
+    }
+
     func placeholder(_ title: String, _ sub: String) -> some View {
         VStack(spacing: 6) {
             Image(systemName: "text.quote").font(.largeTitle).opacity(0.6)
@@ -444,6 +533,7 @@ struct PressScale: ButtonStyle {
 struct TransportButton: View {
     let icon: String
     let size: CGFloat
+    var label: String = ""
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -451,6 +541,7 @@ struct TransportButton: View {
                 .frame(width: 64, height: 64).contentShape(Circle())
         }
         .buttonStyle(PressScale())
+        .accessibilityLabel(label)
     }
 }
 
@@ -541,16 +632,17 @@ struct TranslateButton: View {
     @AppStorage("showTranslation") private var showTranslation = true
 
     var body: some View {
-        let has = track.translation?.contains { !$0.isEmpty } == true
-        let complete = has && (track.translation?.filter { $0.isEmpty }.count ?? 1) <= max(2, track.transcript.count / 10)
+        let arr = track.isRTL ? track.translationEN : track.translation
+        let has = arr?.contains { !$0.isEmpty } == true
+        let complete = has && (arr?.filter { $0.isEmpty }.count ?? 1) <= max(2, track.transcript.count / 10)
         Button {
-            if !complete { tr.translate(track.id); showTranslation = true }
+            if !complete { if track.isRTL { tr.translateToEnglish(track.id) } else { tr.translate(track.id) }; showTranslation = true }
             else { showTranslation.toggle() }
             if !showLyrics { withAnimation(.spring()) { showLyrics = true } }
         } label: {
             ZStack {
                 if tr.working.contains(track.id) { ProgressView().tint(.white) }
-                else { BottomIconLabel(icon: "character.book.closed.ar", on: has && showTranslation) }
+                else { BottomIconLabel(icon: track.isRTL ? "character.book.closed" : "character.book.closed.ar", on: has && showTranslation) }
             }.frame(width: 40, height: 40)
             .overlay(alignment: .bottom) {
                 if let st = tr.status, tr.working.contains(track.id) {
@@ -565,8 +657,8 @@ struct TranslateButton: View {
         .alert(tr.error ?? "", isPresented: Binding(get: { tr.error != nil }, set: { if !$0 { tr.error = nil } })) {
             Button("OK", role: .cancel) {}
         }
-        .disabled(track.transcript.isEmpty || track.isRTL)
-        .opacity(track.transcript.isEmpty || track.isRTL ? 0.35 : 1)
+        .disabled(track.transcript.isEmpty)
+        .opacity(track.transcript.isEmpty ? 0.35 : 1)
     }
 }
 
@@ -579,37 +671,76 @@ struct LyricLineView: View {
     let now: Double
     let rtl: Bool
     let translation: String?
+    var franco: String? = nil
+    var columns = false
     @EnvironmentObject var player: Player
+    @ScaledMetric(relativeTo: .body) private var dynRaw: CGFloat = 1
+    private var dyn: CGFloat { min(dynRaw, 1.6) }
 
     var isActive: Bool { idx == active }
+    var text: String { line.words.map(\.text).joined(separator: " ") }
 
     func wordOpacity(_ w: TranscriptSegment) -> Double {
         if isActive { return now >= w.start ? 1 : 0.45 }
         return idx < (active ?? -1) ? 0.55 : 0.3
     }
 
-    var body: some View {
-        VStack(alignment: rtl ? .trailing : .leading, spacing: 4) {
-            FlowLayout {
-                ForEach(Array(line.words.enumerated()), id: \.offset) { _, w in
-                    WordView(word: w, sync: sync, opacity: wordOpacity(w),
-                             current: isActive && now >= w.start && now < w.start + max(w.duration, 0.25))
-                }
+    var words: some View {
+        FlowLayout {
+            ForEach(Array(line.words.enumerated()), id: \.offset) { _, w in
+                WordView(word: w, sync: sync, opacity: wordOpacity(w),
+                         current: isActive && now >= w.start && now < w.start + max(w.duration, 0.25), size: columns ? 21 : 27)
             }
-            .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
-            .frame(maxWidth: .infinity, alignment: rtl ? .trailing : .leading)
-            if let translation, !translation.isEmpty {
-                Text(translation)
-                    .font(.system(size: 19, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(isActive ? 0.85 : 0.35))
-                    .multilineTextAlignment(.trailing)
-                    .environment(\.layoutDirection, .rightToLeft)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
-                    .onTapGesture { player.seek(sync.toAudio(line.start)) }
+        }
+        .environment(\.layoutDirection, rtl ? .rightToLeft : .leftToRight)
+        .frame(maxWidth: .infinity, alignment: rtl ? .trailing : .leading)
+    }
+
+    @ViewBuilder var extras: some View {
+        if let translation, !translation.isEmpty {
+            let arabic = Franco.containsArabic(translation)
+            Text(translation)
+                .font(.system(size: (columns ? 16 : 19) * dyn, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(isActive ? 0.85 : 0.35))
+                .multilineTextAlignment(arabic ? .trailing : .leading)
+                .environment(\.layoutDirection, arabic ? .rightToLeft : .leftToRight)
+                .frame(maxWidth: .infinity, alignment: arabic ? .trailing : .leading)
+                .onTapGesture { player.seek(sync.toAudio(line.start)) }
+        }
+        if let franco, !franco.isEmpty {
+            Text(franco)
+                .font(.system(size: (columns ? 14 : 16) * dyn, weight: .medium).italic())
+                .foregroundStyle(Color.white.opacity(isActive ? 0.7 : 0.28))
+                .frame(maxWidth: .infinity, alignment: rtl && !columns ? .trailing : .leading)
+                .multilineTextAlignment(rtl && !columns ? .trailing : .leading)
+                .onTapGesture { player.seek(sync.toAudio(line.start)) }
+        }
+    }
+
+    var body: some View {
+        Group {
+            if columns && (translation?.isEmpty == false || franco?.isEmpty == false) {
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 4) { extras }.frame(maxWidth: .infinity)
+                    words.frame(maxWidth: .infinity)
+                }
+                .environment(\.layoutDirection, .leftToRight)
+            } else {
+                VStack(alignment: rtl ? .trailing : .leading, spacing: 4) {
+                    words
+                    extras
+                }
             }
         }
         .contentShape(Rectangle())
         .contextMenu {
+            Button { LyricActions.shared.shareLine(trackID: trackID, text: text) } label: { Label("Share Line", systemImage: "square.and.arrow.up") }
+            Button { SheetRouter.shared.show(.meaning(LyricActions.LineRef(trackID: trackID, index: line.id, text: text, start: line.start))) } label: {
+                Label("Meaning", systemImage: "character.book.closed")
+            }
+            Button { player.loopCurrentLineAt(sync.toAudio(line.start), end: sync.toAudio(line.end)) } label: { Label("Repeat This Line", systemImage: "repeat.1") }
+            Button { UIPasteboard.general.string = text } label: { Label("Copy Line", systemImage: "doc.on.doc") }
+            Divider()
             Button { Library.shared.anchorLine(trackID, lyricsTime: line.start, audioTime: player.time) } label: {
                 Label("This Line Starts Now", systemImage: "pin.fill")
             }
@@ -626,10 +757,12 @@ struct WordView: View {
     let sync: LyricSync
     let opacity: Double
     let current: Bool
+    var size: CGFloat = 27
     @EnvironmentObject var player: Player
+    @ScaledMetric(relativeTo: .title) private var dyn: CGFloat = 1
     var body: some View {
         Text(word.text)
-            .font(.system(size: 27, weight: .bold))
+            .font(.system(size: size * min(dyn, 1.6), weight: .bold))
             .foregroundStyle(Color.white.opacity(opacity))
             .scaleEffect(current ? 1.06 : 1, anchor: .bottom)
             .animation(.easeOut(duration: 0.15), value: current)
@@ -778,5 +911,7 @@ struct SleepMenu: View {
         } label: {
             BottomIconLabel(icon: sleep.mode == .off ? "moon" : "moon.fill", on: sleep.mode != .off)
         }
+        .accessibilityLabel("Sleep timer")
+        .accessibilityValue(sleep.mode == .off ? "Off" : "On")
     }
 }

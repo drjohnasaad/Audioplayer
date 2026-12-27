@@ -1,12 +1,16 @@
-# AudioScribe for Android
+<p align="center"><img src="../docs/images/melodia-icon.png" alt="Melodia icon" width="140"></p>
+
+# Melodia for Android
+
+> Melodia was called **AudioScribe** before the iPhone app's 3.0 release. Android 1.2 (`Melodia-android.apk`) shows the Melodia name and icon; the package name `com.audioscribe.app` is unchanged so it updates 1.1 in place.
 
 A Spotify-style music and podcast player for Android with **karaoke-style, time-synced lyrics** you can tap to seek, on-device **Arabic translation** of lyrics, automatic album art, theme grouping, podcasts, an equalizer and a volume boost. It is the Android port of the iOS app.
 
-This folder is **`Audioplayer/android`** in the repository [`github.com/drjohnasaad/Audioplayer`](https://github.com/drjohnasaad/Audioplayer). The iOS app is at the repository root ([../README.md](../README.md)).
+This folder is **`Audioplayer/android`** in the repository [`github.com/drjohnasaad/Melodia`](https://github.com/drjohnasaad/Melodia). The iOS app is at the repository root ([../README.md](../README.md)).
 
 - Kotlin + Jetpack Compose (Material 3), package `com.audioscribe.app`
 - **Android 8.0 (API 26) or newer**; targets API 34
-- Version 1.1 (versionCode 2)
+- Version 1.2 (versionCode 3)
 - License: [MIT](LICENSE)
 
 > **Status:** the APK was built on a Linux host and has had **little or no testing on real devices**. Expect rough edges.
@@ -38,7 +42,7 @@ Full walkthrough: **[docs/FEATURES.md](docs/FEATURES.md)**.
 
 ## Install the APK
 
-1. Download `app-release.apk` (or the APK attached to a Release) to your phone.
+1. Download `Melodia-android.apk` from the repository's **Releases** page (or `app-release.apk` from your own build) to your phone.
 2. Open it from your browser's downloads or a file manager.
 3. When Android asks, allow **Install unknown apps** for that app (Settings › Apps › *your browser or file manager* › Install unknown apps), then go back and tap **Install**.
 4. If Play Protect warns about an unknown developer, choose **Install anyway** (only if you trust the source).
@@ -52,7 +56,7 @@ The APK contains native code for **arm64-v8a and armeabi-v7a only** (phones). It
 |---|---|
 | **Music and audio** (`READ_MEDIA_AUDIO` on Android 13+, `READ_EXTERNAL_STORAGE` on 12 and older) | List and play the audio files on your phone. Asked at first launch. Without it, only in-app downloads and streamed podcasts appear. |
 | **Notifications** (Android 13+) | Show the playback notification with controls. Asked at first launch. |
-| **Microphone** (`RECORD_AUDIO`) | **Only for the live sound wave** in the player: Android's `Visualizer` API requires it. AudioScribe never records. Asked once when you first open the player; you can deny it or turn the wave off in Settings. |
+| **Microphone** (`RECORD_AUDIO`) | **Only for the live sound wave** in the player: Android's `Visualizer` API requires it. Melodia never records. Asked once when you first open the player; you can deny it or turn the wave off in Settings. |
 | Internet, foreground service (media playback), wake lock, modify audio settings | Lyrics/artwork/podcasts, background playback, and audio effects. Granted automatically. |
 
 ## Requirements
@@ -108,7 +112,7 @@ Both `*.jks` and `keystore.properties` are git-ignored. **Without `keystore.prop
 
 ## Disclaimer
 
-AudioScribe is provided **as is, without warranty** of any kind (see [LICENSE](LICENSE)). It is an unofficial project and is **not affiliated with or endorsed by** Apple, Google, Spotify, YouTube, Shazam, Genius, Deezer, LRCLIB or MyMemory. Lyrics, artwork and translations come from third-party services and belong to their respective owners. Use it for personal listening with audio you own or have the rights to. The app does **not** download or rip YouTube or Spotify content. Translations and automatically generated transcripts may be inaccurate. Full text: [DISCLAIMER.md](../DISCLAIMER.md) at the repository root.
+Melodia is provided **as is, without warranty** of any kind (see [LICENSE](LICENSE)). It is an unofficial project and is **not affiliated with or endorsed by** Apple, Google, Spotify, YouTube, Shazam, Genius, Deezer, LRCLIB or MyMemory. Lyrics, artwork and translations come from third-party services and belong to their respective owners. Use it for personal listening with audio you own or have the rights to. The app does **not** download or rip YouTube or Spotify content. Translations and automatically generated transcripts may be inaccurate. Full text: [DISCLAIMER.md](../DISCLAIMER.md) at the repository root.
 
 ## License
 

@@ -62,11 +62,86 @@ struct Track: Codable, Identifiable, Hashable {
     var resumeAt: Double?
     /// Arabic translation, one entry per line of `transcript`.
     var translation: [String]?
+    // v3.0 additions (all optional so older library.json files still load)
+    /// Credits and file details for the Song Info sheet (embedded tags + iTunes Search + MusicBrainz).
+    var info: SongInfo?
+    var bookmarks: [Bookmark]?
+    var playCount: Int?
+    /// Parent allowed this item in Kids Mode.
+    var kidsOK: Bool?
+    /// Calm / Upbeat / Energetic / Worship, from on-device audio analysis.
+    var mood: String?
+    /// [RMS dBFS, tempo BPM, spectral centroid Hz] behind `mood`.
+    var moodStats: [Double]?
+    /// Remembered playback speed (long audio / podcasts).
+    var speed: Double?
+    /// English translation, one entry per line of `transcript` (used for Arabic lyrics and voice notes).
+    var translationEN: [String]?
+    /// On-device extractive summary of long speech audio.
+    var summary: TalkSummary?
+    /// Best Sing Along score (0-100).
+    var karaokeBest: Int?
+    /// Imported video file (has a picture track); read from the file on every scan.
+    var hasVideo: Bool?
+
+    /// Copies everything computed for a track (not read from the file) from an older copy of it.
+    mutating func carryExtras(from o: Track) {
+        info = o.info; bookmarks = o.bookmarks; playCount = o.playCount; kidsOK = o.kidsOK
+        mood = o.mood; moodStats = o.moodStats; speed = o.speed; translationEN = o.translationEN
+        summary = o.summary; karaokeBest = o.karaokeBest
+    }
+
     var isSongLike: Bool { duration > 45 && duration < 900 && theme != "Talks & Podcasts" && theme != "Voice Notes" }
 
     var fullTranscript: String { transcript.map(\.text).joined(separator: " ") }
     var displayArtist: String { artist.isEmpty ? "Unknown Artist" : artist }
     var isRTL: Bool { (transcriptLanguage ?? "").hasPrefix("ar") }
+}
+
+struct SongInfo: Codable, Hashable {
+    var albumArtist: String?
+    var composer: String?
+    var lyricist: String?
+    var year: String?
+    var genre: String?
+    var trackNumber: String?
+    var format: String?
+    var bitrate: Int?          // bits per second
+    var sampleRate: Double?
+    var channels: Int?
+    var fileSize: Int64?
+    /// Where the details came from: "file tags", "Music library", "iTunes", "MusicBrainz".
+    var sources: [String]?
+    var onlineChecked: Bool?
+    var iTunesAlbum: String?
+    var iTunesArtist: String?
+    // Free Music (V): licence and attribution of streamed / saved items
+    var license: String?
+    var licenseURL: String?
+    var attribution: String?
+    var sourceName: String?     // Internet Archive, ccMixter, Radio Browser, LibriVox
+    var sourcePage: String?
+    var artworkURL: String?
+}
+
+struct Bookmark: Codable, Hashable, Identifiable {
+    var id: String = UUID().uuidString
+    var time: Double
+    var note: String
+    var createdAt: Date = Date()
+}
+
+struct TimedText: Codable, Hashable, Identifiable {
+    var id: Double { start }
+    var start: Double
+    var text: String
+}
+
+struct TalkSummary: Codable, Hashable {
+    var points: [TimedText]
+    var chapters: [TimedText]
+    var transcriptLines: Int
+    var createdAt: Date
 }
 
 struct LibrarySnapshot: Codable {

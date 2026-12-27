@@ -397,7 +397,7 @@ fun SettingsScreen(onSound: () -> Unit) {
                 scope.launch { Library.scan(ctx, MainActivity.hasAudioPermission(ctx)) }
                 Toast.makeText(ctx, "Lyrics cache cleared", Toast.LENGTH_SHORT).show()
             }
-            SettingRow(Icons.Filled.Info, "About", "AudioScribe for Android 1.0 • lyrics: LRCLIB • covers: iTunes, Deezer") {}
+            SettingRow(Icons.Filled.Info, "About", "Melodia for Android 1.2 • lyrics: LRCLIB • covers: iTunes, Deezer") {}
         }
     }
 }

@@ -13,8 +13,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.johnsaad.audioscribe
-        MARKETING_VERSION: "1.0"
-        CURRENT_PROJECT_VERSION: "1"
+        MARKETING_VERSION: "3.0"
+        CURRENT_PROJECT_VERSION: "15"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: NO
@@ -22,6 +22,7 @@ targets:
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
+        PRODUCT_NAME: AudioScribe
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   AudioScribeWidget:
     type: app-extension
@@ -32,4 +33,5 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.johnsaad.audioscribe.widget
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSExtension_NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        INFOPLIST_KEY_CFBundleDisplayName: Melodia
         CODE_SIGNING_ALLOWED: NO

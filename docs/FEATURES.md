@@ -1,4 +1,6 @@
-# AudioScribe for iOS: features and how to use them
+# Melodia for iOS: features and how to use them
+
+_Melodia was called Melodia before version 3.0._
 
 This guide covers version 2.11. Tabs along the bottom: **Library, Themes, Online, Search, Settings**. A mini player sits above the tab bar whenever something is loaded; tap it to open **Now Playing**.
 
@@ -8,9 +10,9 @@ This guide covers version 2.11. Tabs along the bottom: **Library, Themes, Online
 
 **Where audio comes from** (`Library.swift`)
 - **Music app**: every song with a local, DRM-free file (needs the *Media & Apple Music* permission). Cloud-only and protected Apple Music tracks are skipped because iOS gives third-party apps no access to them.
-- **Files › On My iPhone › AudioScribe**: anything you drop there, including subfolders.
+- **Files › On My iPhone › Melodia**: anything you drop there, including subfolders.
 - **Folders you add**: Library › **+** › *Add a Folder to Scan* (folder access is remembered with a security-scoped bookmark).
-- **Import Audio Files**: Library › **+** › *Import Audio Files* copies files into the app folder. Opening an audio file "in AudioScribe" from another app does the same.
+- **Import Audio Files**: Library › **+** › *Import Audio Files* copies files into the app folder. Opening an audio file "in Melodia" from another app does the same.
 - Supported extensions: mp3, m4a, aac, wav, aif/aiff, caf, flac, m4b, mp4, alac, opus, ogg (playback depends on what iOS can decode).
 
 The library rescans on launch, whenever the app returns to the foreground, on pull-to-refresh, and from *Rescan*.
@@ -61,7 +63,7 @@ Captions come from one of two sources per track: **synced lyrics** (songs) or **
 
 ## 4. Synced lyrics from LRCLIB (including Arabic matching)
 
-(`Lyrics.swift`) For song-like tracks (45 s to 15 min, not a talk or voice note), AudioScribe first looks for real lyrics on [LRCLIB](https://lrclib.net) (free, no key):
+(`Lyrics.swift`) For song-like tracks (45 s to 15 min, not a talk or voice note), Melodia first looks for real lyrics on [LRCLIB](https://lrclib.net) (free, no key):
 1. Several guesses at artist and title are built from tags and the file name.
 2. LRCLIB is searched by track + artist, by "artist title", and by title alone.
 3. Each candidate is scored by title (70%) and artist (30%) similarity. Clip-style names such as `Elissa - Aa Bali Habibi (Official Clip) / إليسا - ع بالي حبيبي` are split into their parts.
@@ -150,7 +152,7 @@ Voice modes (Now Playing voice button, or the Sound screen):
 Online › **Podcasts** (`Online.swift`)
 - Search in English or Arabic (Apple's podcast directory; Arabic queries use the Egypt storefront).
 - Open a show to see up to 100 recent episodes from its RSS feed.
-- Tap the download arrow to save an episode to `Files › AudioScribe › Podcasts › <Show>`; the show's artwork is saved as `cover.jpg` beside it. Downloaded episodes appear in the library, play offline and get captions like any file.
+- Tap the download arrow to save an episode to `Files › Melodia › Podcasts › <Show>`; the show's artwork is saved as `cover.jpg` beside it. Downloaded episodes appear in the library, play offline and get captions like any file.
 
 ---
 
@@ -162,7 +164,7 @@ Library › **+** › **Download from Link** (the clipboard is pre-filled). Acce
 - **Dropbox** share links (converted to `dl=1`),
 - **Google Drive** file links (converted to a direct download).
 
-Files are saved to `Files › AudioScribe › Downloads` and added to the library. **YouTube and Spotify links are refused** by design: their audio stays inside their own apps.
+Files are saved to `Files › Melodia › Downloads` and added to the library. **YouTube and Spotify links are refused** by design: their audio stays inside their own apps.
 
 ---
 
@@ -176,7 +178,7 @@ Files are saved to `Files › AudioScribe › Downloads` and added to the librar
 3. In development mode, add your Spotify account's email under **User Management**.
 4. Paste the app's **Client ID** in Online › Spotify and tap **Sign in to Spotify**.
 
-Sign-in uses OAuth with PKCE (no client secret). Requested scopes: `playlist-read-private playlist-read-collaborative user-library-read`. You then see **Liked Songs** and your playlists; tapping a song opens it in the Spotify app (or open.spotify.com). Spotify audio is not played or captioned inside AudioScribe. **Sign Out** removes the stored refresh token.
+Sign-in uses OAuth with PKCE (no client secret). Requested scopes: `playlist-read-private playlist-read-collaborative user-library-read`. You then see **Liked Songs** and your playlists; tapping a song opens it in the Spotify app (or open.spotify.com). Spotify audio is not played or captioned inside Melodia. **Sign Out** removes the stored refresh token.
 
 ---
 
@@ -188,7 +190,7 @@ Search tab (`Views.swift`): type a title, artist, album, **or words that are sun
 
 ## 16. Keep screen on
 
-While AudioScribe is in the foreground the screen does not auto-lock (handy for reading lyrics). As soon as the app goes to the background, normal auto-lock returns. There is no setting for this.
+While Melodia is in the foreground the screen does not auto-lock (handy for reading lyrics). As soon as the app goes to the background, normal auto-lock returns. There is no setting for this.
 
 ---
 
@@ -213,10 +215,53 @@ Per-track actions (long-press any track, or the ⋯ button next to the title in 
 
 ## Live Lyrics on the Lock Screen, Dynamic Island and Home Screen (2.12)
 - While a song plays, the current and next lyric lines roll on the Lock Screen and in the Dynamic Island. Turn it off in Settings › Live Lyrics.
-- Add the **Live Lyrics** widget: touch and hold the Home Screen › + › AudioScribe. It rolls lines by itself; it needs the App Group, which some sideloading tools may not register.
+- Add the **Live Lyrics** widget: touch and hold the Home Screen › + › Melodia. It rolls lines by itself; it needs the App Group, which some sideloading tools may not register.
 
 ## Sleep mode (2.12)
 Tap the moon in the player: 15–90 minutes, end of song, or **When I fall asleep** (stops after the phone has lain still for 15 minutes). Playback fades out over 30 seconds.
 
 ## Related artwork (2.12)
-If no real cover is found, AudioScribe searches Wikimedia Commons for a photo matching words in the song's name and makes it into a cover with the title. Otherwise it draws one.
+If no real cover is found, Melodia searches Wikimedia Commons for a photo matching words in the song's name and makes it into a cover with the title. Otherwise it draws one.
+
+
+## What's new in 3.0
+
+### PDF to audio
+Library › **+** › **Make Audio from PDF** (or open a PDF from Files › Share › **Melodia**, or the "Make Audio from PDF" shortcut). Pick a style (**Story**: pauses at commas, sentence ends, paragraphs and chapter titles, slight pitch variation, quoted dialogue voiced a little differently; **Plain**: steady reading), a speed, and English/Arabic voices (Preview plays a sample). **Make Audio** reads page by page: text from the PDF's text layer, or on-device text recognition for scanned pages. Repeated headers/footers, page numbers, URLs, citation marks and a trailing References section are skipped. The result is saved under **PDF Audiobooks** in your library (and Files › Melodia › PDF Audiobooks) with the first page as its cover, captions that follow the voice, and chapters from headings. For a more natural voice download a Premium or Enhanced voice in iPhone Settings › Accessibility › Spoken Content › Voices.
+
+### Free Music
+Online › **Free Music** searches Internet Archive (public-domain and Creative Commons audio), ccMixter (Creative Commons), Radio Browser (internet radio) and LibriVox (public-domain audiobooks). Everything streams and keeps playing in the background; Archive, ccMixter and LibriVox items can be saved to Files › Melodia › Free Music.
+
+### Siri & Shortcuts
+See [SHORTCUTS.md](SHORTCUTS.md) for every action, Siri phrase and `melodia://` link. In the app: Settings › Siri & Shortcuts.
+
+### Song Info, speed and loops
+Tap the song title in Now Playing (or ⋯ › Song Info) for album, singer, composer, lyricist and file details. ⋯ › Speed sets 0.5×–2× (pitch kept). Learn This Song loops a section slowly. Settings has crossfade (fade out, then fade in; no overlap) and gapless playback.
+
+### Smart playlists, moods and bookmarks
+The Library home shows Most Played, Recently Added, Not Played in 30 Days, Favorites and mood mixes (Calm, Upbeat, Energetic, Worship), analysed on the device. ⋯ › Add Bookmark saves the current moment with a note.
+
+### Lyrics and talks
+Long-press a lyric line to share it as a card, ask what it means, repeat it, or adjust timing. Arabic lyrics can show Franco-Arabic underneath. For talks and sermons, ⋯ › Summary, Chapters & Verses gives an automatic summary, chapters and the Bible verses mentioned.
+
+### Sing Along, Voice Notes, Kids Mode, alarm, cleanup
+- **Sing Along** listens through the microphone and scores how many words you sang and how close your timing was (not pitch).
+- **Voice Notes** (Library › Voice Notes) records, transcribes and translates notes.
+- **Kids Mode** (Settings) shows only items you allowed, behind a 4-digit PIN (kept in UserDefaults, so it is a child lock, not security).
+- **Alarm** wakes you with a song through a notification (a 29-second clip; Silent and Focus can mute it).
+- **Duplicates & Storage** lists duplicate files and what uses space.
+
+### Share with Lyrics
+⋯ › Share with Lyrics makes a `.audioscribe` file with the audio, synced lyrics, translation and artwork. Opening it on another iPhone with Melodia imports everything.
+
+### Accessibility
+Player buttons, the mini player, track rows and tiles have VoiceOver labels; the position bar can be adjusted by swiping up/down (±15 s). Titles, lyrics and translations grow with the Dynamic Type text size.
+
+### Your own videos
+Library › **+** › **Import Audio or Video Files** (Files) or **Import Videos from Photos**, or share a video from another app to Melodia. mp4, mov and m4v are supported; videos show a film badge. In Now Playing a video gets an **Audio only / Video** switch:
+- **Audio only** (default): the video's sound plays like a song, with background play, Lock Screen controls, EQ, karaoke, lyrics and transcription.
+- **Video**: the picture fills the screen with the system controls, at the same moment. Use **Picture in Picture** to keep watching over other apps, or the AirPlay button to show it on an Apple TV or AirPlay TV. **Audio only** (top left) goes back to lyrics. Chromecast is not supported.
+Only videos you own and import yourself; Melodia does not download from video sites.
+
+### Narrator voice
+Settings › **Narrator Voice** (or **English narrator** on the PDF screen) lists every English (US) voice installed on the iPhone with Male/Female and quality (Default, Enhanced, Premium). Tap ▶︎ to hear a sample, tap a name to choose it, and set speed and pitch. Enhanced and Premium voices sound much more natural; download them in iPhone Settings → Accessibility → Spoken Content → Voices → English (US), then come back.

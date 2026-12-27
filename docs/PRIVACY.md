@@ -1,6 +1,6 @@
-# AudioScribe for iOS: privacy
+# Melodia for iOS: privacy
 
-**Short version:** AudioScribe has no account, no server, no analytics and no ads. Your library, transcripts, translations, favorites and history are stored only on your iPhone. Some features contact third-party services; this page lists exactly which, and what is sent.
+**Short version:** Melodia has no account, no server, no analytics and no ads. Your library, transcripts, translations, favorites and history are stored only on your iPhone. Some features contact third-party services; this page lists exactly which, and what is sent.
 
 ## Stored on your device only
 
@@ -12,7 +12,7 @@ Sensitive settings you enter (Genius token, MyMemory email, Spotify Client ID an
 
 | Service | When | What is sent |
 |---|---|---|
-| **LRCLIB** (`lrclib.net`) | Looking up lyrics for song-like tracks (automatic unless lyrics are already found) | Guessed track title and artist name (search text), with a `User-Agent: AudioScribe/2.7 (personal iOS app)` header. No audio. |
+| **LRCLIB** (`lrclib.net`) | Looking up lyrics for song-like tracks (automatic unless lyrics are already found) | Guessed track title and artist name (search text), with a `User-Agent: Melodia/3.0 (personal iOS app)` header. No audio. |
 | **Apple iTunes Search API** (`itunes.apple.com`) | Finding album art (if *Download Album Art* is on); searching podcasts | Guessed artist/title/album or show name, or your podcast search text. |
 | **Deezer API** (`api.deezer.com`, Deezer image CDN) | Finding album art; fetching a singer photo for the lyrics background | Guessed artist and title / artist name. |
 | **Apple speech recognition** (server) | Transcribing when **Fast Mode** is on (default) and you are online | **Audio** of the track, in ~50-second pieces, sent to Apple under Apple's privacy policy. With Fast Mode off, or offline, recognition runs on the device and no audio leaves it. |

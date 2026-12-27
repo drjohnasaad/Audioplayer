@@ -141,3 +141,48 @@ final class Translator: ObservableObject {
         return txt
     }
 }
+
+// MARK: - v3.0: any-direction ML Kit translation (Arabic → English for Arabic lyrics, voice notes, line meanings)
+
+extension Translator {
+    /// One piece of text with ML Kit on the device. `from`/`to` are 2-letter codes ("ar", "en").
+    static func translateText(_ text: String, from: String, to: String) async -> String? {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !clean.isEmpty else { return "" }
+        let src = TranslateLanguage(rawValue: from), dst = TranslateLanguage(rawValue: to)
+        guard TranslateLanguage.allLanguages().contains(src), TranslateLanguage.allLanguages().contains(dst), src != dst else { return nil }
+        let tr = MLKitTranslate.Translator.translator(options: TranslatorOptions(sourceLanguage: src, targetLanguage: dst))
+        let conditions = ModelDownloadConditions(allowsCellularAccess: true, allowsBackgroundDownloading: true)
+        let ok: Bool = await withCheckedContinuation { c in tr.downloadModelIfNeeded(with: conditions) { c.resume(returning: $0 == nil) } }
+        guard ok else { return nil }
+        return await withCheckedContinuation { c in tr.translate(clean) { r, e in c.resume(returning: e == nil ? r : nil) } }
+    }
+
+    /// Translates an Arabic transcript into English line by line (saved in `Track.translationEN`).
+    func translateToEnglish(_ id: String) {
+        let key = id + "#en"
+        guard !working.contains(key), !working.contains(id), let t = Library.shared.track(id), !t.transcript.isEmpty else { return }
+        working.insert(id); working.insert(key)
+        error = nil
+        let lines = t.transcript.map(\.text)
+        var out = t.translationEN ?? []
+        if out.count != lines.count { out = [String](repeating: "", count: lines.count) }
+        Task {
+            defer { working.remove(id); working.remove(key); status = nil }
+            status = "Translating to English…"
+            var memo: [String: String] = [:], fails = 0
+            for i in lines.indices where out[i].isEmpty {
+                let s = lines[i].trimmingCharacters(in: .whitespaces)
+                if s.isEmpty { continue }
+                if let m = memo[s] { out[i] = m; continue }
+                if let r = await Self.translateText(s, from: "ar", to: "en"), !r.isEmpty { out[i] = r; memo[s] = r }
+                else { fails += 1; if fails >= 3 && out.allSatisfy({ $0.isEmpty }) { break } }
+                if i % 4 == 0 { let snap = out; Library.shared.update(id) { $0.translationEN = snap } }
+            }
+            let done = out
+            Library.shared.update(id) { $0.translationEN = done }
+            Library.shared.save()
+            if out.allSatisfy({ $0.isEmpty }) { error = "English translation needs a one-time model download. Check your connection and try again." }
+        }
+    }
+}

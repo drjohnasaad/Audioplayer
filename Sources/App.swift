@@ -1,4 +1,5 @@
 import SwiftUI
+import UserNotifications
 
 @main
 struct AudioScribeApp: App {
@@ -15,8 +16,23 @@ struct AudioScribeApp: App {
                 .environmentObject(transcriber)
                 .tint(.white)
                 .preferredColorScheme(.dark)
-                .task { UIApplication.shared.isIdleTimerDisabled = true; await library.scan(); player.restoreLast(); LiveActivityManager.shared.start() }
-                .onOpenURL { url in if url.isFileURL { library.importFiles([url]) } }
+                .task {
+                    UIApplication.shared.isIdleTimerDisabled = true
+                    UNUserNotificationCenter.current().delegate = NotificationHandler.shared
+                    await library.scan(); player.restoreLast(); LiveActivityManager.shared.start()
+                    AlarmManager.shared.start()
+                    MoodAnalyzer.shared.analyzeAll()
+                }
+                .onOpenURL { url in
+                    if url.isFileURL {
+                        let ext = url.pathExtension.lowercased()
+                        if ext == SharePackage.ext {
+                            Task { _ = await SharePackage.importPackage(url) }
+                        } else if ext == "pdf" {
+                            if let c = PdfAudio.localCopy(url) { SheetRouter.shared.show(.pdf(c)) }
+                        } else { library.importFiles([url]) }
+                    } else { _ = AppActions.handle(url) }
+                }
                 .onChange(of: phase) { newPhase in
                     // Screen stays on while the app is in front; the phone sleeps normally once it's in the background.
                     UIApplication.shared.isIdleTimerDisabled = (newPhase == .active)
@@ -29,22 +45,40 @@ struct AudioScribeApp: App {
 
 struct RootView: View {
     @EnvironmentObject var player: Player
+    @ObservedObject private var kids = KidsMode.shared
+    @ObservedObject private var router = SheetRouter.shared
     @State private var showNowPlaying = false
 
     var body: some View {
-        TabView {
-            LibraryView().tabItem { Label("Library", systemImage: "square.stack.fill") }
-            ThemesView().tabItem { Label("Themes", systemImage: "sparkles.rectangle.stack.fill") }
-            OnlineView().tabItem { Label("Online", systemImage: "globe") }
-            SearchView().tabItem { Label("Search", systemImage: "magnifyingglass") }
-            SettingsView().tabItem { Label("Settings", systemImage: "gearshape.fill") }
+        Group {
+            if kids.enabled {
+                KidsHomeView()
+            } else {
+                tabs
+            }
         }
         .overlay(alignment: .bottom) {
             if player.current != nil {
                 MiniPlayer().onTapGesture { showNowPlaying = true }
-                    .padding(.bottom, 49)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint("Opens Now Playing")
+                    .padding(.bottom, kids.enabled ? 8 : 49)
             }
         }
+        .modifier(RoutedSheets(inNowPlaying: false))
         .sheet(isPresented: $showNowPlaying) { NowPlayingView() }
+        .onChange(of: showNowPlaying) { router.nowPlayingOpen = $0 }
+        .onChange(of: router.nowPlayingRequested) { if $0 { showNowPlaying = true; router.nowPlayingRequested = false } }
+    }
+
+    var tabs: some View {
+        TabView(selection: $router.tab) {
+            LibraryView().tabItem { Label("Library", systemImage: "square.stack.fill") }.tag(0)
+            ThemesView().tabItem { Label("Themes", systemImage: "sparkles.rectangle.stack.fill") }.tag(1)
+            OnlineView().tabItem { Label("Online", systemImage: "globe") }.tag(2)
+            SearchView().tabItem { Label("Search", systemImage: "magnifyingglass") }.tag(3)
+            SettingsView().tabItem { Label("Settings", systemImage: "gearshape.fill") }.tag(4)
+        }
+        .onChange(of: router.freeMusicRequested) { _ in if showNowPlaying { showNowPlaying = false } }
     }
 }

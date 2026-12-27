@@ -14,6 +14,8 @@ final class Library: ObservableObject {
 
     private(set) var folderBookmarks: [String: Data] = [:]
     nonisolated static let audioExtensions: Set<String> = ["mp3", "m4a", "aac", "wav", "aif", "aiff", "caf", "flac", "m4b", "mp4", "alac", "opus", "ogg"]
+    /// Video containers the user can import (their sound plays like any song; Video mode shows the picture).
+    nonisolated static let videoExtensions: Set<String> = ["mp4", "mov", "m4v"]
 
     private var storeURL: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -195,6 +197,7 @@ final class Library: ObservableObject {
                 t.resumeAt = old.resumeAt
                 t.translation = old.translation
                 t.addedAt = old.addedAt
+                t.carryExtras(from: old)
             } else {
                 t.theme = ThemeClassifier.classify(track: t)
             }
@@ -216,7 +219,8 @@ final class Library: ObservableObject {
                                     options: [.skipsHiddenFiles]) else { return [] }
         var urls: [URL] = []
         while let url = e.nextObject() as? URL {
-            if Library.audioExtensions.contains(url.pathExtension.lowercased()) { urls.append(url) }
+            let ext = url.pathExtension.lowercased()
+            if Library.audioExtensions.contains(ext) || Library.videoExtensions.contains(ext) { urls.append(url) }
         }
         for url in urls {
             let rel = url.path.replacingOccurrences(of: root.path, with: "")
@@ -235,13 +239,15 @@ final class Library: ObservableObject {
                     title = parts.dropFirst().joined(separator: " - ").trimmingCharacters(in: .whitespaces)
                 }
             }
-            result.append(Track(id: id, source: .files,
+            var tr = Track(id: id, source: .files,
                                 title: title,
                                 artist: artist,
                                 album: meta.album ?? url.deletingLastPathComponent().lastPathComponent,
                                 genre: meta.genre ?? "",
                                 duration: meta.duration,
-                                location: rel, rootKey: rootKey, persistentID: nil, addedAt: created))
+                                location: rel, rootKey: rootKey, persistentID: nil, addedAt: created)
+            if meta.video { tr.hasVideo = true }
+            result.append(tr)
         }
         return result
     }
@@ -257,12 +263,14 @@ final class Library: ObservableObject {
         return x.isEmpty ? t : x
     }
 
-    struct Meta { var title, artist, album, genre: String?; var duration: Double }
+    struct Meta { var title, artist, album, genre: String?; var duration: Double; var video = false }
 
     nonisolated static func readMetadata(_ url: URL) async -> Meta {
         let asset = AVURLAsset(url: url)
         var m = Meta(duration: 0)
         if let d = try? await asset.load(.duration) { m.duration = d.seconds.isFinite ? d.seconds : 0 }
+        if Library.videoExtensions.contains(url.pathExtension.lowercased()),
+           let v = try? await asset.loadTracks(withMediaType: .video), !v.isEmpty { m.video = true }
         let items = (try? await asset.load(.commonMetadata)) ?? []
         for item in items {
             guard let key = item.commonKey else { continue }

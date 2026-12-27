@@ -1,4 +1,4 @@
-# AudioScribe for Android: features and how to use them
+# Melodia for Android: features and how to use them
 
 Version 1.1. Tabs along the bottom: **Library, Search, Online, Settings**. When something is loaded, a mini player (cover, title, heart, play/pause, progress line) sits above the tabs; tap it to open **Now Playing**. The Back button closes Sound, then Now Playing, then an album or Recently played screen, then returns to Library.
 
@@ -91,7 +91,7 @@ Covers are cached in app storage. **Singer photo**: the main artist's Deezer pho
 - **Presets**: the equalizer presets your device provides (names vary by phone).
 - **Equalizer bands**: the device's bands (often 5), each with its centre frequency and dB level. Moving a band clears the preset.
 - **Bass boost**, **3D surround** (Android virtualizer) and **Volume boost** (loudness enhancer, up to +12 dB; can distort at high levels).
-- Settings persist and apply only to AudioScribe's player. If your device lacks these effects, the screen says so.
+- Settings persist and apply only to Melodia's player. If your device lacks these effects, the screen says so.
 
 ## 9. Live sound wave
 

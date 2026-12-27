@@ -185,7 +185,7 @@ final class Transcriber: ObservableObject {
         running = true
         defer { running = false; currentTrackID = nil }
         if !authorized { await requestAuthorization() }
-        guard authorized else { lastError = "Speech recognition permission is off. Turn it on in Settings › AudioScribe."; return }
+        guard authorized else { lastError = "Speech recognition permission is off. Turn it on in Settings › Melodia."; return }
 
         while !queue.isEmpty {
             let id = queue.removeFirst()
