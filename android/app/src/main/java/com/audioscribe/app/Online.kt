@@ -1,0 +1,177 @@
+package com.audioscribe.app
+
+import android.content.Context
+import android.util.Xml
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import org.xmlpull.v1.XmlPullParser
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+
+data class Podcast(val id: Long, val name: String, val author: String, val feedUrl: String, val artUrl: String)
+data class Episode(val title: String, val audioUrl: String, val date: String, val durationMs: Long, val artUrl: String, val summary: String)
+
+object Podcasts {
+    suspend fun search(term: String): List<Podcast> = withContext(Dispatchers.IO) {
+        val body = Http.get("https://itunes.apple.com/search?media=podcast&limit=30&term=${Util.enc(term)}") ?: return@withContext emptyList()
+        try {
+            val arr = JSONObject(body).getJSONArray("results")
+            (0 until arr.length()).mapNotNull { i ->
+                val o = arr.getJSONObject(i)
+                val feed = o.optString("feedUrl"); if (feed.isBlank()) return@mapNotNull null
+                Podcast(o.optLong("collectionId"), o.optString("collectionName"), o.optString("artistName"), feed,
+                    o.optString("artworkUrl600").ifBlank { o.optString("artworkUrl100") })
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+
+    suspend fun episodes(p: Podcast): List<Episode> = withContext(Dispatchers.IO) {
+        val xml = Http.get(p.feedUrl, 20000) ?: return@withContext emptyList()
+        try { parseRss(xml, p.artUrl) } catch (_: Exception) { emptyList() }
+    }
+
+    private fun parseRss(xml: String, fallbackArt: String): List<Episode> {
+        val parser = Xml.newPullParser()
+        parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
+        parser.setInput(xml.reader())
+        val out = ArrayList<Episode>()
+        var inItem = false
+        var title = ""; var url = ""; var date = ""; var dur = 0L; var art = ""; var sum = ""
+        var ev = parser.eventType
+        while (ev != XmlPullParser.END_DOCUMENT) {
+            val name = parser.name
+            if (ev == XmlPullParser.START_TAG) {
+                when {
+                    name == "item" -> { inItem = true; title = ""; url = ""; date = ""; dur = 0; art = ""; sum = "" }
+                    inItem && name == "title" -> title = parser.nextText().trim()
+                    inItem && name == "enclosure" -> url = parser.getAttributeValue(null, "url") ?: url
+                    inItem && name == "pubDate" -> date = parser.nextText().trim().take(16)
+                    inItem && name == "itunes:duration" -> dur = parseDur(parser.nextText())
+                    inItem && name == "itunes:image" -> art = parser.getAttributeValue(null, "href") ?: ""
+                    inItem && (name == "itunes:summary" || name == "description") && sum.isEmpty() ->
+                        sum = parser.nextText().replace(Regex("<[^>]+>"), "").trim().take(200)
+                }
+            } else if (ev == XmlPullParser.END_TAG && name == "item") {
+                inItem = false
+                if (url.isNotBlank()) out += Episode(title, url, date, dur, art.ifBlank { fallbackArt }, sum)
+                if (out.size >= 100) break
+            }
+            ev = parser.next()
+        }
+        return out
+    }
+
+    private fun parseDur(s: String): Long {
+        val p = s.trim().split(":").mapNotNull { it.toLongOrNull() }
+        return when (p.size) { 3 -> (p[0] * 3600 + p[1] * 60 + p[2]) * 1000; 2 -> (p[0] * 60 + p[1]) * 1000; 1 -> p[0] * 1000; else -> 0 }
+    }
+
+    fun asTrack(p: Podcast, e: Episode) = Track(
+        id = "ep:" + Util.md5(e.audioUrl), uri = e.audioUrl, title = e.title, artist = p.name, album = p.name,
+        durationMs = e.durationMs, isLocal = false, artUrl = e.artUrl,
+    )
+}
+
+/** Downloads direct audio links (plus Dropbox and Google Drive share links) into the app's music folder. */
+object Downloader {
+    data class Job(val name: String, val progress: Float, val done: Boolean = false, val error: String? = null)
+    val jobs = MutableStateFlow<Map<String, Job>>(emptyMap())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Returns a refusal message for links we don't support, or null when OK. */
+    fun refusal(url: String): String? {
+        val u = url.lowercase()
+        return when {
+            !u.startsWith("http://") && !u.startsWith("https://") -> "Paste a full link starting with https://"
+            listOf("youtube.com", "youtu.be", "music.youtube").any { u.contains(it) } -> "YouTube links can't be downloaded. Only direct audio links, Dropbox and Google Drive are supported."
+            listOf("spotify.com", "spotify.link").any { u.contains(it) } -> "Spotify links can't be downloaded. Only direct audio links, Dropbox and Google Drive are supported."
+            else -> null
+        }
+    }
+
+    fun normalize(url: String): String {
+        val u = url.trim()
+        if (u.contains("dropbox.com")) {
+            return if (Regex("[?&]dl=0").containsMatchIn(u)) u.replace(Regex("([?&])dl=0"), "$1dl=1")
+            else if (u.contains("dl=1")) u else u + (if (u.contains("?")) "&" else "?") + "dl=1"
+        }
+        if (u.contains("drive.google.com")) {
+            val id = Regex("/d/([A-Za-z0-9_-]{10,})").find(u)?.groupValues?.get(1)
+                ?: Regex("[?&]id=([A-Za-z0-9_-]{10,})").find(u)?.groupValues?.get(1)
+            if (id != null) return "https://drive.google.com/uc?export=download&id=$id&confirm=t"
+        }
+        return u
+    }
+
+    fun start(ctx: Context, rawUrl: String, title: String? = null, artist: String? = null, album: String? = null, artUrl: String? = null): String? {
+        refusal(rawUrl)?.let { return it }
+        val url = normalize(rawUrl)
+        val key = Util.md5(url)
+        if (jobs.value[key]?.let { !it.done && it.error == null } == true) return "Already downloading"
+        jobs.value = jobs.value + (key to Job(title ?: "Download", 0f))
+        scope.launch {
+            try {
+                val f = fetch(url, title, artist) { p -> jobs.value = jobs.value + (key to Job(title ?: "Download", p)) }
+                val name = title ?: f.nameWithoutExtension
+                Library.recordDownload(f, name, artist ?: "", album ?: "Downloads", artUrl)
+                jobs.value = jobs.value + (key to Job(name, 1f, done = true))
+                Library.scan(ctx, MainActivity.hasAudioPermission(ctx))
+            } catch (e: Exception) {
+                jobs.value = jobs.value + (key to Job(title ?: "Download", 0f, error = e.message ?: "Download failed"))
+            }
+        }
+        return null
+    }
+
+    private fun fetch(url: String, title: String?, artist: String?, onProgress: (Float) -> Unit): File {
+        var c = URL(url).openConnection() as HttpURLConnection
+        c.instanceFollowRedirects = true
+        c.setRequestProperty("User-Agent", Http.UA)
+        c.connectTimeout = 20000; c.readTimeout = 30000
+        var redirects = 0
+        while (c.responseCode in 300..399 && redirects < 8) {   // follow cross-protocol redirects too
+            val loc = c.getHeaderField("Location") ?: break
+            c = URL(URL(c.url, loc).toString()).openConnection() as HttpURLConnection
+            c.setRequestProperty("User-Agent", Http.UA); c.connectTimeout = 20000; c.readTimeout = 30000
+            redirects++
+        }
+        if (c.responseCode !in 200..299) throw Exception("Server answered ${c.responseCode}")
+        val type = c.contentType?.lowercase() ?: ""
+        if (type.startsWith("text/html")) throw Exception("That link opens a web page, not an audio file")
+        val disp = c.getHeaderField("Content-Disposition") ?: ""
+        val fromHeader = Regex("filename\\*?=(?:UTF-8'')?\"?([^\";]+)").find(disp)?.groupValues?.get(1)
+        val fromUrl = c.url.path.substringAfterLast('/').takeIf { it.contains('.') }
+        val ext = (fromHeader ?: fromUrl)?.substringAfterLast('.', "")?.lowercase()?.takeIf { it.length in 2..4 }
+            ?: when { type.contains("mp4") || type.contains("m4a") -> "m4a"; type.contains("ogg") -> "ogg"; type.contains("wav") -> "wav"; else -> "mp3" }
+        val base = when {
+            title != null && !artist.isNullOrBlank() -> "$artist - $title"
+            title != null -> title
+            fromHeader != null -> java.net.URLDecoder.decode(fromHeader, "UTF-8").substringBeforeLast('.')
+            fromUrl != null -> java.net.URLDecoder.decode(fromUrl, "UTF-8").substringBeforeLast('.')
+            else -> "Download ${System.currentTimeMillis()}"
+        }.replace(Regex("[\\\\/:*?\"<>|]"), " ").trim().take(120)
+        var out = File(Dirs.downloads, "$base.$ext"); var n = 2
+        while (out.exists()) { out = File(Dirs.downloads, "$base ($n).$ext"); n++ }
+        val tmp = File(out.path + ".part")
+        val total = c.contentLengthLong
+        c.inputStream.use { inp ->
+            tmp.outputStream().use { o ->
+                val buf = ByteArray(64 * 1024); var read = 0L; var last = 0L
+                while (true) {
+                    val r = inp.read(buf); if (r < 0) break
+                    o.write(buf, 0, r); read += r
+                    if (total > 0 && read - last > 256 * 1024) { last = read; onProgress(read.toFloat() / total) }
+                }
+            }
+        }
+        if (tmp.length() < 1024) { tmp.delete(); throw Exception("The file was empty") }
+        tmp.renameTo(out)
+        return out
+    }
+}

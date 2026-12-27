@@ -1,0 +1,40 @@
+# Build outputs
+build/
+DerivedData/
+Payload/
+*.ipa
+*.app
+*.dSYM
+*.dSYM.zip
+*.xcarchive
+build.log
+
+# Generated Xcode project / CocoaPods (project.yml is the source of truth)
+*.xcodeproj/
+*.xcworkspace/
+Pods/
+Podfile.lock
+xcuserdata/
+
+# Google ML Kit binaries (fetched at build time, not redistributed)
+Vendor/MLKit/Frameworks/
+Vendor/MLKit/lib/
+Vendor/MLKit/spec_*.json
+*.framework/
+*.xcframework/
+
+# Core ML models (HTDemucs is downloaded at build time)
+*.mlpackage/
+*.mlpackage
+*.mlpackage.zip
+*.mlmodelc/
+
+# Signing material
+*.mobileprovision
+*.p12
+*.cer
+
+# OS / editor
+.DS_Store
+.vscode/
+.idea/
