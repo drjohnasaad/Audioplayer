@@ -23,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.FavoriteBorder
+import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -96,8 +97,24 @@ fun NowPlayingScreen(onClose: () -> Unit, onSound: () -> Unit) {
     var tr by remember(t.key) { mutableStateOf(Translator.cached(t)) }
     var translating by remember(t.key) { mutableStateOf(false) }
     var trStatus by remember(t.key) { mutableStateOf<String?>(null) }
+    val episode = remember(t.id) { PodcastStore.context(t) }
+    val marks by PodcastStore.bookmarks.collectAsState()
+    val transcribingMap by EpisodeLyrics.transcribing.collectAsState()
     LaunchedEffect(t.key) {
         if (t.isLive) { lyricsState = "none"; return@LaunchedEffect }   // live radio: no lyrics lookup
+        if (episode != null) {
+            // podcast episode: its published transcript (or one made on the phone) rolls as the lyrics
+            if (doc == null || doc?.lines?.size ?: 0 < 3) {
+                var d: LyricsDoc? = null
+                for (i in 0 until 4) {   // the duration may still be unknown for untimed text
+                    d = EpisodeLyrics.find(t, Playback.duration.value.takeIf { it > 0 } ?: t.durationMs)
+                    if (d != null) break
+                    delay(1500)
+                }
+                doc = d; lyricsState = if (d != null) "ok" else "episode"
+            }
+            return@LaunchedEffect
+        }
         if (doc == null) {
             val d = Lyrics.find(t); doc = d; lyricsState = if (d != null) "ok" else "none"
         }
@@ -142,6 +159,8 @@ fun NowPlayingScreen(onClose: () -> Unit, onSound: () -> Unit) {
             Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 12.dp), contentAlignment = Alignment.Center) {
                 if (showLyrics) {
                     LyricsPanel(t, doc, lyricsState, if (translate) tr else emptyMap(), pos, cover,
+                        transcribing = transcribingMap[t.id],
+                        onTranscribe = { EpisodeLyrics.transcribe(ctx, t) { d -> doc = d; lyricsState = "ok" } },
                         onSeek = { Playback.seekTo(ctx, it); pos = it },
                         onRetry = { scope.launch { lyricsState = "loading"; val d = Lyrics.find(t, force = true); doc = d; lyricsState = if (d != null) "ok" else "none" } })
                 } else {
@@ -156,6 +175,10 @@ fun NowPlayingScreen(onClose: () -> Unit, onSound: () -> Unit) {
                     Text(t.title, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         style = TextStyle(textDirection = TextDirection.Content))
                     Text(t.artist.ifBlank { "Unknown artist" }, color = Gray, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                if (episode != null) IconButton(onClick = { PodcastStore.toggleBookmark(episode) }) {
+                    val on = marks.any { it.id == episode.id }
+                    Icon(if (on) Icons.Filled.Star else Icons.Outlined.StarBorder, if (on) "Remove episode bookmark" else "Bookmark episode", tint = Color.White, modifier = Modifier.size(28.dp))
                 }
                 IconButton(onClick = { Library.toggleFavorite(t) }) {
                     Icon(if (t.id in favs) Icons.Filled.Favorite else Icons.Outlined.FavoriteBorder, "Favorite", tint = Color.White, modifier = Modifier.size(28.dp))
@@ -212,6 +235,7 @@ fun NowPlayingScreen(onClose: () -> Unit, onSound: () -> Unit) {
             // bottom actions
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 if (AskUi.eligible(t)) ActionChip(Icons.Filled.QuestionAnswer, "Ask", false) { AskUi.open.value = t }
+                if (episode != null) ActionChip(Icons.Filled.FormatListNumbered, "Episodes", false) { PodcastUi.openShow.value = episode.show }
                 ActionChip(if (showLyrics) Icons.Filled.Album else Icons.Filled.Lyrics, if (showLyrics) "Cover" else "Lyrics", showLyrics) { showLyrics = !showLyrics }
                 ActionChip(Icons.Filled.Translate, if (translating) (trStatus ?: "Translating…") else "Translate", translate) {
                     translate = !translate; Prefs.showTranslation = translate
@@ -246,7 +270,8 @@ private fun ActionChip(icon: androidx.compose.ui.graphics.vector.ImageVector, la
 
 /** Karaoke-style synced lyrics with tap-to-seek and a faint singer photo (or cover) behind. */
 @Composable
-fun LyricsPanel(t: Track, doc: LyricsDoc?, state: String, tr: Map<Int, String>, pos: Long, cover: File?, onSeek: (Long) -> Unit, onRetry: () -> Unit) {
+fun LyricsPanel(t: Track, doc: LyricsDoc?, state: String, tr: Map<Int, String>, pos: Long, cover: File?, onSeek: (Long) -> Unit, onRetry: () -> Unit,
+                transcribing: Float? = null, onTranscribe: () -> Unit = {}) {
     val photo by produceState<String?>(null, t.artist) { value = Artwork.singerPhoto(t.artist) }
     Box(Modifier.fillMaxSize().clip(androidx.compose.foundation.shape.RoundedCornerShape(10.dp)).background(Color.Black.copy(alpha = 0.25f))) {
         val bgModel: Any? = photo ?: cover
@@ -254,6 +279,17 @@ fun LyricsPanel(t: Track, doc: LyricsDoc?, state: String, tr: Map<Int, String>, 
         when {
             doc == null && state == "loading" -> Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
                 CircularProgressIndicator(color = Color.White); Text("Finding lyrics…", color = Gray, modifier = Modifier.padding(top = 8.dp))
+            }
+            doc == null && transcribing != null -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                LinearProgressIndicator(progress = { transcribing.coerceIn(0f, 1f) }, modifier = Modifier.width(200.dp), color = Color.White, trackColor = Surface3)
+                Text("Transcribing on your phone… words appear as they're ready.\nجاري التفريغ على الموبايل", color = Gray, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
+            }
+            doc == null && state == "episode" -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(Icons.Filled.Lyrics, null, tint = Gray, modifier = Modifier.size(40.dp))
+                Text("No published transcript", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 8.dp))
+                Text("Melodia can transcribe this episode on your phone and show its words here as it plays (English or Arabic).\nتقدر تفرّغ الحلقة ويتكتب كلامها هنا.",
+                    color = Gray, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 4.dp))
+                TextButton(onClick = onTranscribe) { Icon(Icons.Filled.RecordVoiceOver, null, tint = Color.White); Text(" Transcribe · تفريغ", color = Color.White) }
             }
             doc == null -> Column(Modifier.align(Alignment.Center).padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Filled.Lyrics, null, tint = Gray, modifier = Modifier.size(40.dp))

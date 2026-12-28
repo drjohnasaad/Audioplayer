@@ -34,9 +34,9 @@ import java.io.File
 // playback speed and sleep timer.
 // ---------------------------------------------------------------------------------------------
 
-enum class LibSegment(val label: String) { Songs("Songs"), Downloads("Downloads"), Audiobooks("Audiobooks") }
+enum class LibSegment(val label: String) { Songs("Songs"), Downloads("Downloads"), Audiobooks("Books"), Podcasts("Podcasts") }
 
-object LibraryUi { val segment = MutableStateFlow(LibSegment.valueOf(Prefs.getString("lib_segment") ?: "Songs").let { it }) }
+object LibraryUi { val segment = MutableStateFlow(LibSegment.entries.firstOrNull { it.name == Prefs.getString("lib_segment") } ?: LibSegment.Songs) }
 
 @Composable
 fun LibrarySegments(onAlbum: (String) -> Unit, onRecent: () -> Unit, onFavorites: () -> Unit) {
@@ -49,7 +49,7 @@ fun LibrarySegments(onAlbum: (String) -> Unit, onRecent: () -> Unit, onFavorites
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp)).background(if (on) Color.White else Color.Transparent)
                         .clickable { LibraryUi.segment.value = s; Prefs.putString("lib_segment", s.name) }.padding(vertical = 7.dp),
                         contentAlignment = Alignment.Center) {
-                        Text(s.label, color = if (on) Black else Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                        Text(s.label, color = if (on) Black else Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -60,6 +60,7 @@ fun LibrarySegments(onAlbum: (String) -> Unit, onRecent: () -> Unit, onFavorites
             LibSegment.Songs -> HomeScreen(onAlbum, onRecent, onFavorites)
             LibSegment.Downloads -> DownloadsScreen()
             LibSegment.Audiobooks -> AudiobooksScreen()
+            LibSegment.Podcasts -> LibraryPodcastsScreen()
         }
     }
 }

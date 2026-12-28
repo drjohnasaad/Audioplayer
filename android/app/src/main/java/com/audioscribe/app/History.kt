@@ -62,9 +62,11 @@ object History {
         _state.value = _state.value + (t.id to Entry(posMs, if (durMs > 0) durMs else t.durationMs, old?.lastPlayed ?: System.currentTimeMillis()))
         lastTrack = t
         persist()
+        PodcastStore.noteProgress(t, posMs, if (durMs > 0) durMs else t.durationMs)   // near the end = played
     }
 
     fun finished(id: String) {
+        PodcastStore.finished(id)
         val old = _state.value[id] ?: return
         _state.value = _state.value + (id to old.copy(posMs = 0)); persist()
     }

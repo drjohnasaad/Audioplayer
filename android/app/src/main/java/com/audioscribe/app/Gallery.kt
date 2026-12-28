@@ -59,13 +59,13 @@ fun tileBrush(name: String): Brush {
  * [logo] = station logo: drawn whole and centered on a dark tile instead of filling it.
  */
 @Composable
-fun CoverImage(url: String?, name: String, modifier: Modifier = Modifier, corner: Dp = 8.dp, logo: Boolean = false) {
+fun CoverImage(url: String?, name: String, modifier: Modifier = Modifier, corner: Dp = 8.dp, logo: Boolean = false, initialsFallback: Boolean = false) {
     val ctx = LocalContext.current
     var ok by remember(url) { mutableStateOf(false) }
     Box(modifier.clip(RoundedCornerShape(corner)).background(if (logo && ok) Surface2 else Color.Transparent), contentAlignment = Alignment.Center) {
         if (!ok) {
             Box(Modifier.fillMaxSize().background(tileBrush(name)), contentAlignment = Alignment.Center) {
-                if (logo) Text(initials(name), color = Color.White.copy(alpha = 0.92f), fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                if (logo || initialsFallback) Text(initials(name), color = Color.White.copy(alpha = 0.92f), fontSize = 30.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
                 else Icon(Icons.Filled.MusicNote, null, tint = Color.White.copy(alpha = 0.8f), modifier = Modifier.fillMaxSize(0.38f))
             }
         }

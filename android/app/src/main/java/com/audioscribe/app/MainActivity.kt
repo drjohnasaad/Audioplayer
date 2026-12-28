@@ -125,6 +125,7 @@ fun AppRoot() {
     val current by Playback.current.collectAsState()
     val offline by Offline.state.collectAsState()
     val asking by AskUi.open.collectAsState()
+    val openShow by PodcastUi.openShow.collectAsState()
 
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         LaunchedEffectHelper.rescan(ctx)
@@ -140,8 +141,8 @@ fun AppRoot() {
         Playback.restore(ctx)
     }
 
-    BackHandler(enabled = playerOpen || album != null || soundOpen || recentOpen || favOpen || tab != Tab.Library) {
-        when { soundOpen -> soundOpen = false; playerOpen -> playerOpen = false; album != null -> album = null; recentOpen -> recentOpen = false; favOpen -> favOpen = false; else -> tab = Tab.Library }
+    BackHandler(enabled = playerOpen || album != null || soundOpen || recentOpen || favOpen || tab != Tab.Library || openShow != null) {
+        when { soundOpen -> soundOpen = false; openShow != null -> PodcastUi.openShow.value = null; playerOpen -> playerOpen = false; album != null -> album = null; recentOpen -> recentOpen = false; favOpen -> favOpen = false; else -> tab = Tab.Library }
     }
 
     Box(Modifier.fillMaxSize().background(Black)) {
@@ -188,6 +189,10 @@ fun AppRoot() {
         }
         AnimatedVisibility(playerOpen && current != null, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
             NowPlayingScreen(onClose = { playerOpen = false }, onSound = { soundOpen = true })
+        }
+        // a podcast's show page opens over the tabs (and over Now Playing for "All episodes")
+        AnimatedVisibility(openShow != null, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+            openShow?.let { p -> Box(Modifier.fillMaxSize().background(Black).systemBarsPadding()) { PodcastShowScreen(p, onBack = { PodcastUi.openShow.value = null }) } }
         }
         UpdateDialog()
         LowBatteryOfflinePrompt()

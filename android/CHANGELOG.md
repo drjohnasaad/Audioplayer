@@ -3,6 +3,16 @@
 All versions were built on 26–27 December 2026 on a Linux host and have not been tested on real devices. The iOS app's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
 
+## 1.5 (versionCode 8) (Dec 28, 2026)
+- **Podcasts gallery** (Online tab): search plus Spotify-style cover shelves *Continue listening*, *New episodes*, *Following*, *Favorites*, *Because you follow …* (For you), and *Top podcasts*, *Top in Egypt*, *Arabic · بودكاست عربي*, *Christian & Coptic*, *News*, *Health*, *Kids & Family*, *Education* (free iTunes Search / top charts, no keys). Initials tiles when a show has no art. Islamic-content filter applies (hidden by default). Download from link stays below.
+- **Show page**: big artwork, **Follow / Following**, **☆ favorite**, **Newest ↔ Oldest** (remembered per show), **Play from first episode** (oldest → newest queue), *Similar podcasts* shelf. The whole feed is loaded (paged feeds followed, no 100-episode cap), listed 100 at a time.
+- **Follow + New episodes**: followed feeds are re-read when the Podcasts screen opens (at most every 15 min) or on Refresh; a white dot marks episodes released since you followed and not played (*Mark all seen*). Local only, no background refresh.
+- **Bookmarks**: ☆ on every episode and in Now Playing. **Library › Podcasts** segment (Library segments are now Songs | Downloads | Books | Podcasts): Continue listening, Favorite shows, Following, Bookmarked episodes (tap to stream, swipe left to remove).
+- **Continue listening**: positions (every 4 s and on pause) resume per episode, streamed or downloaded; rows show a progress bar and "23 min left"; the last 30 s / 97 % marks it Played (also *Mark as played / unplayed* in the ⋮ menu).
+- **Now Playing › Episodes** chip opens the show's full list (all / previous episodes).
+- **Episode transcript as rolling lyrics**: the feed's `<podcast:transcript>` (VTT / SRT / JSON roll in sync; HTML / text spread by length, approximate) shows in the Lyrics panel for streamed and downloaded episodes. With none, **Transcribe · تفريغ** runs the on-device recognizer (Android 13+ with an on-device speech model; times approximate), starts the normal episode download, and saves the result.
+- **Similar podcasts**: candidates from iTunes Search (same genre, title/description keywords, genre chart), ranked on the phone with TF-IDF cosine; Gemini Nano names each group in a few words when the phone has it, otherwise the genre name is used.
+
 ## 1.4 (versionCode 7) (Dec 27, 2026)
 - **Ask this episode** (Now Playing *Ask* chip for podcasts, audiobooks and long audio, and a button on every podcast episode): chat with quick chips (Summarize, Key points, What did they say about…), mic input (on-device recognizer when the phone has one), answers with tappable [mm:ss] times, read-aloud with Android TextToSpeech (Arabic voice for Arabic answers).
 - **Talk mode**: hands-free back-and-forth; the episode pauses, Melodia listens, answers aloud while the answer streams, listens for a follow-up; "continue" / "resume" / "كمّل" or silence resumes the episode, "stop" / "خلاص" ends.

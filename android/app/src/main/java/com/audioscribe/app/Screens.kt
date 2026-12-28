@@ -251,74 +251,30 @@ fun OnlineScreen() {
     val scope = rememberCoroutineScope()
     var term by rememberSaveable { mutableStateOf("") }
     var link by rememberSaveable { mutableStateOf("") }
-    var results by remember { mutableStateOf<List<Podcast>>(emptyList()) }
+    var results by remember { mutableStateOf<List<Podcast>?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var open by remember { mutableStateOf<Podcast?>(null) }
-    var episodes by remember { mutableStateOf<List<Episode>>(emptyList()) }
     val jobs by Downloader.jobs.collectAsState()
     val kb = LocalSoftwareKeyboardController.current
-
-    open?.let { p ->
-        LaunchedEffect(p) { busy = true; episodes = Podcasts.episodes(p); busy = false }
-        LazyColumn(Modifier.fillMaxSize().background(Black)) {
-            item {
-                IconButton(onClick = { open = null; episodes = emptyList() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
-                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    AsyncImage(p.artUrl, null, Modifier.size(96.dp).clip(RoundedCornerShape(8.dp)), contentScale = ContentScale.Crop)
-                    Column(Modifier.padding(start = 12.dp)) {
-                        Text(p.name, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                        Text(p.author, color = Gray)
-                    }
-                }
-                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp), color = Color.White)
-                if (!busy && episodes.isEmpty()) Text("Couldn't load episodes from this feed.", color = Gray, modifier = Modifier.padding(16.dp))
-            }
-            itemsIndexed(episodes) { i, e ->
-                val tracks = remember(episodes) { episodes.map { Podcasts.asTrack(p, it) } }
-                Row(Modifier.fillMaxWidth().clickable { Playback.play(ctx, tracks, i) }.padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Filled.PlayCircle, "Play", tint = Color.White, modifier = Modifier.size(36.dp))
-                    Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                        Text(e.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Text(listOf(e.date, if (e.durationMs > 0) Util.fmt(e.durationMs) else "").filter { it.isNotBlank() }.joinToString(" • "), color = Gray, fontSize = 12.sp)
-                    }
-                    IconButton(onClick = { AskUi.open.value = tracks[i] }) { Icon(Icons.Filled.QuestionAnswer, "Ask this episode", tint = Color.White) }
-                    IconButton(onClick = {
-                        val msg = Downloader.start(ctx, e.audioUrl, e.title, p.name, p.name, e.artUrl)
-                        Toast.makeText(ctx, msg ?: "Downloading for offline…", Toast.LENGTH_SHORT).show()
-                    }) { Icon(Icons.Filled.Download, "Download episode", tint = Color.White) }
-                }
-            }
-        }
-        return
+    fun search() {
+        kb?.hide()
+        if (term.isBlank()) { results = null; return }
+        scope.launch { busy = true; results = Podcasts.search(term, if (Util.looksArabic(term)) "eg" else "us"); busy = false }
     }
 
     LazyColumn(Modifier.fillMaxSize().background(Black)) {
         item {
-            Text("Online", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp))
-            Text("Podcasts", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
+            Text("Podcasts", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp))
             OutlinedTextField(
                 value = term, onValueChange = { term = it }, singleLine = true,
-                modifier = Modifier.fillMaxWidth().padding(16.dp),
-                placeholder = { Text("Search podcasts") }, leadingIcon = { Icon(Icons.Filled.Podcasts, null) },
-                trailingIcon = {
-                    IconButton(onClick = { kb?.hide(); scope.launch { busy = true; results = Podcasts.search(term); busy = false } }) { Icon(Icons.Filled.Search, "Search") }
-                },
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                placeholder = { Text("Search podcasts (English or عربي)") }, leadingIcon = { Icon(Icons.Filled.Podcasts, null) },
+                trailingIcon = { IconButton(onClick = { search() }) { Icon(Icons.Filled.Search, "Search") } },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                keyboardActions = KeyboardActions(onSearch = { kb?.hide(); scope.launch { busy = true; results = Podcasts.search(term); busy = false } }),
+                keyboardActions = KeyboardActions(onSearch = { search() }),
             )
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp), color = Color.White)
+            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), color = Color.White)
         }
-        items(results) { p ->
-            Row(Modifier.fillMaxWidth().clickable { open = p }.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(p.artUrl, null, Modifier.size(56.dp).clip(RoundedCornerShape(6.dp)), contentScale = ContentScale.Crop)
-                Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
-                    Text(p.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(p.author, color = Gray, fontSize = 12.sp, maxLines = 1)
-                }
-                Icon(Icons.Filled.ChevronRight, null, tint = Gray)
-            }
-        }
+        podcastGallery(results) { results = null; term = "" }
         item {
             HorizontalDivider(Modifier.padding(vertical = 16.dp), color = Surface3)
             Text("Download from link", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
