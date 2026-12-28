@@ -60,7 +60,7 @@ jobs:
           test -d Payload/Melodia.app/HTDemucs_SourceSeparation_F32.mlpackage
           # Guard: a widget without NSExtension makes iOS refuse the install (IXErrorDomain placeholder error).
           /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' Payload/Melodia.app/PlugIns/MelodiaWidget.appex/Info.plist
-          cp Resources/Icons/AppIcon60x60@2x.png Payload/Melodia.app/PlugIns/MelodiaWidget.appex/IslandIcon.png 2>/dev/null || true
+          cp Resources/AppIcon/AppIcon60x60@2x.png Payload/Melodia.app/PlugIns/MelodiaWidget.appex/IslandIcon.png 2>/dev/null || true
           zip -qry Melodia.ipa Payload
           ls -la Melodia.ipa
       - uses: actions/upload-artifact@v4
