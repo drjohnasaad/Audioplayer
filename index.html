@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Download Melodia</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400&display=swap"
+    />
+    <link rel="stylesheet" href="hark.css" />
+    <link rel="stylesheet" href="hark-hero.css" />
+    <style>
+      .x-hero { align-items: center; }
+      .x-title { display: flex; align-items: center; gap: 16px; }
+      .x-icon { width: clamp(56px, 7vw, 76px); height: auto; aspect-ratio: 1; border-radius: 22%; flex: none; box-shadow: var(--hark-shadow); }
+      .x-downloads { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
+      .x-dl {
+        display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+        min-height: 52px; padding: 0 22px; border-radius: var(--r-pill);
+        background: var(--hero-text); color: var(--hero-surface);
+        font: var(--type-body-strong); text-decoration: none;
+        transition: transform var(--dur-quick) var(--ease-out), opacity var(--dur-quick) ease;
+      }
+      .x-dl:hover { opacity: 0.9; }
+      .x-dl:active { transform: scale(0.97); }
+      .x-dl svg { flex: none; }
+      .x-arabic { font: var(--type-body-strong); color: var(--hero-text); }
+      .x-art { flex: none; width: min(380px, 38%); margin: clamp(24px, 4vw, 48px) clamp(24px, 4vw, 48px) clamp(24px, 4vw, 48px) auto; }
+      .x-art img { display: block; width: 100%; height: auto; border-radius: var(--r-l); box-shadow: var(--hark-shadow); }
+      @media (max-width: 899px) {
+        .x-dl { flex: 1 1 220px; }
+        .x-art { width: auto; max-width: 420px; margin: 0 clamp(24px, 4vw, 48px) clamp(24px, 4vw, 48px); align-self: center; }
+      }
+      .x-shots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 2.4vw, 28px); margin: 0; }
+      .x-shots figure { margin: 0; display: grid; gap: 10px; justify-items: center; }
+      .x-shots img { width: 100%; max-width: 280px; height: auto; border-radius: var(--r-l); border: 1px solid var(--stroke-primary); background: var(--fill-tertiary); }
+      .x-shots figcaption { font: var(--type-label); text-align: center; }
+      @media (max-width: 599px) {
+        .x-shots { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; }
+        .x-shots figure { flex: 0 0 72%; scroll-snap-align: center; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page" id="top">
+      <header class="nav glass" data-auto></header>
+      <main class="main">
+        <section class="hero x-hero">
+          <div class="hero__copy">
+            <p class="hero__eyebrow">Free for iPhone &amp; Android</p>
+            <div class="x-title">
+              <img class="x-icon" src="melodia-icon-192.png" alt="Melodia app icon" width="76" height="76" />
+              <h1>Melodia</h1>
+            </div>
+            <p class="hero__sub">Your music. Your lyrics. Your language.</p>
+            <div class="x-downloads">
+              <a class="x-dl" href="https://github.com/drjohnasaad/Melodia/releases/download/v3.0.1/Melodia-v3.0.1.ipa">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>
+                Download for iPhone (IPA)
+              </a>
+              <a class="x-dl" href="https://github.com/drjohnasaad/Melodia/releases/download/v3.0.1/Melodia-android.apk">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>
+                Download for Android (APK)
+              </a>
+            </div>
+            <p class="hero__meta">Version 3.0.1 · Free · No ads · No subscription · Open source</p>
+            <p class="x-arabic" dir="rtl" lang="ar">مجاني بالكامل – جربه وشاركنا رأيك 🙏</p>
+          </div>
+          <figure class="x-art">
+            <img src="melodia-post-760.jpg" alt="Melodia promo: your music, your lyrics, your language" width="760" height="760" />
+          </figure>
+        </section>
+
+        <section class="section" id="features" data-nav="Features">
+          <div class="head">
+            <p class="head__eyebrow">What it does</p>
+            <h2>Everything you want from a music app, plus lyrics in your language.</h2>
+          </div>
+          <div class="cards">
+            <div>
+              <h3>Live synced lyrics</h3>
+              <p>Lyrics roll in time with the song, right on your Lock Screen and Dynamic Island.</p>
+            </div>
+            <div>
+              <h3>Arabic ↔ English</h3>
+              <p>Translation both ways, with Franco so you can sing along.</p>
+            </div>
+            <div>
+              <h3>Free radio</h3>
+              <p>Stations from Egypt and the USA, including Quran and Coptic hymns.</p>
+            </div>
+            <div>
+              <h3>PDF to audiobook</h3>
+              <p>Turn any PDF into an audiobook read in natural voices.</p>
+            </div>
+            <div>
+              <h3>Videos as audio</h3>
+              <p>Play videos as background audio, or cast them with AirPlay.</p>
+            </div>
+            <div>
+              <h3>Little extras</h3>
+              <p>Sleep timer, wake-up alarm, karaoke score and Kids Mode.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="section" id="screenshots" data-nav="Screenshots">
+          <div class="head">
+            <h2>A look inside.</h2>
+          </div>
+          <div class="x-shots">
+            <figure>
+              <img src="library-home.jpg" alt="Melodia library screen" width="600" height="1303" />
+              <figcaption>Your library</figcaption>
+            </figure>
+            <figure>
+              <img src="now-playing-lyrics-translation.jpg" alt="Now playing with synced lyrics and translation" width="600" height="1303" loading="lazy" />
+              <figcaption>Lyrics with translation</figcaption>
+            </figure>
+            <figure>
+              <img src="settings-live-captions-lyrics.jpg" alt="Live lyrics settings screen" width="600" height="1303" loading="lazy" />
+              <figcaption>Live lyrics settings</figcaption>
+            </figure>
+          </div>
+        </section>
+
+        <section class="section" id="android" data-nav="Android">
+          <div class="head">
+            <p class="head__eyebrow">Install on Android</p>
+            <h2>Four taps and you're listening.</h2>
+          </div>
+          <div class="steps">
+            <article class="step">
+              <div class="step__intro"><p class="step__num">01</p><p class="step__eyebrow">Download</p></div>
+              <div>
+                <h3>Tap "Download for Android"</h3>
+                <div class="links"><a class="btn" href="https://github.com/drjohnasaad/Melodia/releases/download/v3.0.1/Melodia-android.apk">Download for Android (APK)</a></div>
+              </div>
+            </article>
+            <article class="step">
+              <div class="step__intro"><p class="step__num">02</p><p class="step__eyebrow">Open</p></div>
+              <div><h3>Open the downloaded Melodia-android.apk</h3></div>
+            </article>
+            <article class="step">
+              <div class="step__intro"><p class="step__num">03</p><p class="step__eyebrow">If asked</p></div>
+              <div><h3>Allow "Install unknown apps" for your browser</h3></div>
+            </article>
+            <article class="step">
+              <div class="step__intro"><p class="step__num">04</p><p class="step__eyebrow">Done</p></div>
+              <div><h3>Tap Install, then Open</h3></div>
+            </article>
+          </div>
+        </section>
+
+        <section class="section" id="iphone" data-nav="iPhone">
+          <div class="head">
+            <p class="head__eyebrow">Install on iPhone</p>
+            <h2>Not on the App Store yet, so it installs with a free tool from a computer.</h2>
+            <p class="head__sub">Requires iOS 16.1 or later.</p>
+          </div>
+          <div class="steps">
+            <article class="step">
+              <div class="step__intro"><p class="step__num">01</p><p class="step__eyebrow">On your computer</p></div>
+              <div>
+                <h3>Download the IPA</h3>
+                <div class="links"><a class="btn" href="https://github.com/drjohnasaad/Melodia/releases/download/v3.0.1/Melodia-v3.0.1.ipa">Download for iPhone (IPA)</a></div>
+              </div>
+            </article>
+            <article class="step">
+              <div class="step__intro"><p class="step__num">02</p><p class="step__eyebrow">Mac or PC</p></div>
+              <div>
+                <h3>Install Sideloadly or AltStore</h3>
+                <p>Both are free.</p>
+                <div class="links">
+                  <a class="btn" href="https://sideloadly.io" target="_blank" rel="noopener">sideloadly.io</a>
+                  <a class="btn" href="https://altstore.io" target="_blank" rel="noopener">altstore.io</a>
+                </div>
+              </div>
+            </article>
+            <article class="step">
+              <div class="step__intro"><p class="step__num">03</p><p class="step__eyebrow">Sideload</p></div>
+              <div>
+                <h3>Connect your iPhone and drag the IPA in</h3>
+                <p>Drop the IPA into Sideloadly and sign in with your Apple ID.</p>
+              </div>
+            </article>
+            <article class="step">
+              <div class="step__intro"><p class="step__num">04</p><p class="step__eyebrow">On iPhone</p></div>
+              <div>
+                <h3>Trust your Apple ID</h3>
+                <p>Settings → General → VPN &amp; Device Management → trust your Apple ID.</p>
+                <p>On iOS 16+ also turn on Developer Mode in Settings → Privacy &amp; Security.</p>
+              </div>
+            </article>
+          </div>
+          <p class="fineprint">Free Apple IDs need re-signing every 7 days.</p>
+        </section>
+
+        <section class="section" id="beta" data-nav="Beta">
+          <div class="head">
+            <h2>Melodia is in beta, and your feedback shapes it.</h2>
+          </div>
+          <aside class="callout" aria-label="About the beta">
+            <p class="callout__head">Beta · independent developer</p>
+            <p class="callout__lead"><strong>Made by one independent developer.</strong> Feedback and ideas are welcome.</p>
+            <p class="fineprint">Source code and all releases are on GitHub.</p>
+            <div class="links">
+              <a class="btn" href="https://github.com/drjohnasaad/Melodia" target="_blank" rel="noopener">View on GitHub</a>
+              <a class="btn" href="https://github.com/drjohnasaad/Melodia/releases/tag/v3.0.1" target="_blank" rel="noopener">Release notes v3.0.1</a>
+            </div>
+          </aside>
+        </section>
+      </main>
+      <footer class="foot">
+        <p>Melodia v3.0.1 · Free, no ads, open source.</p>
+        <nav aria-label="Back to sections" data-auto></nav>
+        <a class="badge" href="https://hark.com/" target="_blank" rel="noopener"><span class="hark-mark"></span><span>built by hark</span></a>
+      </footer>
+    </div>
+    <script src="hark.js"></script>
+  </body>
+</html>
