@@ -65,6 +65,8 @@ final class UpdateChecker: ObservableObject {
 
     func check(manual: Bool = false) {
         let d = UserDefaults.standard
+        if !manual, OfflineMode.isOn { return }
+        if manual, OfflineMode.isOn { manualMessage = "Offline mode is on. Turn it off to check for updates."; return }
         if !manual, Date().timeIntervalSince1970 - d.double(forKey: "updLast") < 86400 { return }
         Task {
             var req = URLRequest(url: URL(string: "https://api.github.com/repos/drjohnasaad/Melodia/releases/latest")!)

@@ -351,7 +351,7 @@ struct SpeedPicker: View {
 final class SheetRouter: ObservableObject {
     static let shared = SheetRouter()
     enum Item: Identifiable {
-        case info(String), bookmarks(String), talk(String), learn, sing, meaning(LyricActions.LineRef), pdf(URL?), voiceNotes
+        case info(String), bookmarks(String), talk(String), ask(String), learn, sing, meaning(LyricActions.LineRef), pdf(URL?), voiceNotes
         var id: String {
             switch self {
             case .pdf(let u): return "pdf" + (u?.path ?? "")
@@ -359,6 +359,7 @@ final class SheetRouter: ObservableObject {
             case .info(let s): return "info" + s
             case .bookmarks(let s): return "bm" + s
             case .talk(let s): return "talk" + s
+            case .ask(let s): return "ask" + s
             case .learn: return "learn"
             case .sing: return "sing"
             case .meaning(let r): return "meaning\(r.id)"
@@ -380,6 +381,10 @@ final class SheetRouter: ObservableObject {
         case .info(let id): SongInfoSheet(trackID: id)
         case .bookmarks(let id): SongBookmarksSheet(trackID: id)
         case .talk(let id): TalkToolsSheet(trackID: id)
+        case .ask(let id):
+            if let t = Library.shared.track(id) ?? (Player.shared.current?.id == id ? Player.shared.current : nil) {
+                AskEpisodeSheet(target: AskTarget.track(t), onlineURL: t.rootKey == "stream" ? t.location : nil)
+            }
         case .learn: LearnSheet()
         case .sing: SingAlongSheet()
         case .meaning(let r): LineMeaningSheet(ref: r)

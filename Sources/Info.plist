@@ -98,9 +98,9 @@
 	<key>NSAppleMusicUsageDescription</key>
 	<string>Melodia scans the songs saved on your iPhone so it can play and transcribe them.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Melodia uses the microphone to record voice notes and to hear you in Sing Along.</string>
+	<string>Melodia uses the microphone to record voice notes, to hear you in Sing Along, and to hear your questions in Ask this episode.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Melodia turns speech and lyrics in your audio into live captions, and checks your words in Sing Along.</string>
+	<string>Melodia turns speech and lyrics in your audio into live captions, checks your words in Sing Along, and hears the questions you ask an episode.</string>
 	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>NSSupportsLiveActivitiesFrequentUpdates</key>

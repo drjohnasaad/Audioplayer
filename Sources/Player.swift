@@ -424,7 +424,7 @@ final class Player: ObservableObject {
 
     private func startTicker() {
         ticker?.invalidate()
-        ticker = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
+        ticker = Timer.scheduledTimer(withTimeInterval: OfflineMode.isOn ? 0.25 : 0.1, repeats: true) { _ in
             Task { @MainActor in Player.shared.tick() }
         }
     }
@@ -630,6 +630,7 @@ final class Player: ObservableObject {
     /// Plays a list of stream tracks (location = remote URL). Radio stations have duration 0 (live).
     func playStream(_ items: [Track], startAt i: Int) {
         guard items.indices.contains(i) else { return }
+        if OfflineMode.isOn { loadError = "Offline mode is on. Turn it off to stream."; return }
         streamQueue = items
         startStream(at: i)
     }
@@ -671,6 +672,7 @@ final class Player: ObservableObject {
                 let me = Player.shared
                 guard me.streaming, let p = me.avp else { return }
                 me.time = tm.seconds.isFinite ? tm.seconds : 0
+                if Int(me.time * 2) % 10 == 0 { AudiobookResume.note(me.current, time: me.time, index: me.streamIndex) }   // resume per book
                 if let d = p.currentItem?.duration.seconds, d.isFinite, d > 0, abs(d - me.duration) > 0.5 {
                     me.duration = d; me.updateNowPlaying()
                 }

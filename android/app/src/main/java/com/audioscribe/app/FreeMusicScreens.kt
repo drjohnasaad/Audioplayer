@@ -43,7 +43,7 @@ private fun archiveCollection(a: FreeMusic.ArchiveItem) = FmCollection("ia:" + a
     a.art, "Internet Archive · " + (FreeMusic.licenseName(a.licenseUrl) ?: "licence on item page"), a.page) { FreeMusic.archiveFiles(a) }
 
 private fun bookCollection(b: FreeMusic.Book) = FmCollection("lv:" + b.id, b.title, b.author, b.art,
-    listOf("LibriVox", b.total, "Public Domain").filter { it.isNotBlank() }.joinToString(" · "), b.page) { FreeMusic.chapters(b) }
+    listOf("LibriVox", b.total, "Public Domain").filter { it.isNotBlank() }.joinToString(" · "), b.page) { Audiobooks.chapters(b) }
 
 private fun mixCollection(title: String, items: List<FreeMusic.Item>) = FmCollection("cc:$title", title, "ccMixter",
     null, "Creative Commons music from ccMixter. Credit the artist when you reuse it.", "https://ccmixter.org") { items }
@@ -51,7 +51,7 @@ private fun mixCollection(title: String, items: List<FreeMusic.Item>) = FmCollec
 /** Shelves on the Free Music home (same catalogs and picks as the iPhone app). */
 private val archiveShelves = listOf("Popular on the Archive" to "music", "Jazz 78s" to "jazz", "Hymns & Worship" to "hymn",
     "Classical" to "classical", "Arabic" to "arabic", "Live Concerts" to "grateful dead")
-private val mixShelves = listOf("Chill" to "chill", "Instrumental" to "instrumental", "Piano" to "piano", "Ambient" to "ambient", "Hip hop" to "hip_hop")
+private val mixShelves = listOf("Chill" to "chill", "Worship" to "worship", "Instrumental" to "instrumental", "Piano" to "piano", "Ambient" to "ambient", "Hip hop" to "hip_hop")
 private val bookShelf = listOf("bible", "alice", "sherlock", "pilgrim")
 
 @Composable
@@ -68,8 +68,10 @@ fun FreeMusicScreen() {
 
 private object FmCache {   // shelves stay loaded while the app runs
     val archive = mutableStateMapOf<String, List<FreeMusic.ArchiveItem>>()
+    val christian = mutableStateMapOf<String, List<FreeMusic.ArchiveItem>>()
     val mixes = mutableStateMapOf<String, List<FreeMusic.Item>>()
     var books by mutableStateOf<List<FreeMusic.Book>?>(null)
+    var arabicBooks by mutableStateOf<List<FreeMusic.Book>?>(null)
 }
 
 @Composable
@@ -86,7 +88,11 @@ private fun FreeMusicHome(onOpen: (FmCollection, Int) -> Unit) {
             archiveShelves.filter { it.first !in FmCache.archive }.forEach { (t, query) ->
                 async { FmCache.archive[t] = FreeMusic.archiveSearch(query, popular = true) }
             }
+            FreeMusic.christianShelves.filter { it.first !in FmCache.christian }.forEach { (t, query) ->
+                async { FmCache.christian[t] = FreeMusic.archiveQuery(query, popular = true) }
+            }
             mixShelves.filter { it.first !in FmCache.mixes }.forEach { (t, tag) -> async { FmCache.mixes[t] = FreeMusic.ccmixter("", tag) } }
+            if (FmCache.arabicBooks == null) async { FmCache.arabicBooks = Audiobooks.archiveBooks("ar", "") }
             if (FmCache.books == null) async {
                 FmCache.books = bookShelf.map { async { FreeMusic.librivox(it).take(6) } }.awaitAll().flatten().distinctBy { it.id }
             }
@@ -130,8 +136,12 @@ private fun FreeMusicHome(onOpen: (FmCollection, Int) -> Unit) {
             }
         } else {
             item { val (t, _) = archiveShelves[0]; Shelf(t, FmCache.archive[t]) { a -> AlbumTile(a.art, a.title, a.creator) { onOpen(archiveCollection(a), -1) } } }
+            FreeMusic.christianShelves.forEach { (t, _) ->
+                item(key = "xn$t") { Shelf(t, FmCache.christian[t]) { a -> AlbumTile(a.art, a.title, a.creator) { onOpen(archiveCollection(a), -1) } } }
+            }
             item { val (t, _) = mixShelves[0]; MixShelf(t, FmCache.mixes[t], onOpen) }
-            item { Shelf("Audiobooks", FmCache.books) { b -> AlbumTile(b.art, b.title, b.author) { onOpen(bookCollection(b), -1) } } }
+            item { Shelf("Audiobooks", FmCache.books, onSeeAll = { LibraryUi.segment.value = LibSegment.Audiobooks; UiBus.goLibrary?.invoke() }) { b -> AlbumTile(b.art, b.title, b.author) { onOpen(bookCollection(b), -1) } } }
+            item { Shelf("Arabic Audiobooks · كتب صوتية", FmCache.arabicBooks) { b -> AlbumTile(b.art, b.title, b.author) { onOpen(bookCollection(b), -1) } } }
             archiveShelves.drop(1).forEachIndexed { i, (t, _) ->
                 item(key = "ia$t") { Shelf(t, FmCache.archive[t]) { a -> AlbumTile(a.art, a.title, a.creator) { onOpen(archiveCollection(a), -1) } } }
                 mixShelves.getOrNull(i + 1)?.let { (m, _) -> item(key = "cc$m") { MixShelf(m, FmCache.mixes[m], onOpen) } }
@@ -200,7 +210,8 @@ fun CollectionScreen(c: FmCollection, autoplay: Int, onBack: () -> Unit) {
         itemsIndexed(items ?: emptyList(), key = { _, it -> it.track.id }) { i, it ->
             TrackRow(it.track, tracks, i, subtitle = listOf(it.track.artist, if (it.track.durationMs > 0) Util.fmt(it.track.durationMs) else "", it.license ?: "")
                 .filter { s -> s.isNotBlank() }.joinToString(" • ")) {
-                DownloadButton(it.track.uri) { download(it) }
+                if (FreeMusic.isFreeLicence(it.license, it.licenseUrl)) DownloadButton(it.track.uri) { download(it) }
+                else Text("Stream only", color = Gray, fontSize = 11.sp, modifier = Modifier.padding(end = 8.dp))
             }
         }
         item { Spacer(Modifier.height(28.dp)) }

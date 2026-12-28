@@ -20,7 +20,8 @@ object FreeMusic {
         val art get() = "https://archive.org/services/img/$id"
         val page get() = "https://archive.org/details/$id"
     }
-    data class Book(val id: String, val title: String, val author: String, val rss: String, val page: String?, val total: String, val art: String?)
+    data class Book(val id: String, val title: String, val author: String, val rss: String, val page: String?, val total: String, val art: String?,
+                    val description: String = "", val license: String = "Public Domain (LibriVox)", val iaId: String? = null, val licenseUrl: String? = null)
 
     /** A streamed item with its licence, shown under the title. */
     data class Item(val track: Track, val license: String?, val licenseUrl: String?, val page: String?)
@@ -46,17 +47,36 @@ object FreeMusic {
             durationMs = durMs, isLocal = false, artUrl = art)
 
     // ---- Internet Archive ----
-    suspend fun archiveSearch(q: String, popular: Boolean = false): List<ArchiveItem> = withContext(Dispatchers.IO) {
-        val query = "($q) AND mediatype:audio AND (collection:opensource_audio OR collection:netlabels OR collection:78rpm OR collection:etree OR collection:audio_music)"
+    suspend fun archiveSearch(q: String, popular: Boolean = false): List<ArchiveItem> =
+        archiveQuery("($q) AND mediatype:audio AND (collection:opensource_audio OR collection:netlabels OR collection:78rpm OR collection:etree OR collection:audio_music)", popular)
+
+    /** Christian shelves (same queries as the iPhone): full Internet Archive queries, most downloaded first. */
+    val christianShelves = listOf(
+        "Coptic Hymns" to "(subject:(coptic) OR title:(coptic) OR subject:(tasbeha) OR title:(tasbeha) OR title:(\"coptic hymns\") OR title:(\"coptic orthodox\") OR title:(\"الألحان القبطية\") OR title:(تسبحة) OR subject:(تسبحة) OR title:(ألحان) OR subject:(\"coptic orthodox\")) AND mediatype:audio",
+        "Arabic Christian Praise · ترانيم" to "(title:(ترانيم) OR subject:(ترانيم) OR title:(ترنيمة) OR title:(taraneem) OR subject:(taraneem) OR subject:(\"arabic christian\") OR title:(\"arabic christian\") OR title:(\"arabic worship\")) AND mediatype:audio",
+        "Christian & Gospel" to "(subject:(gospel) OR subject:(hymns) OR subject:(\"christian music\") OR subject:(worship)) AND mediatype:audio AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain* OR collection:78rpm OR collection:georgeblood)",
+    )
+
+    /** Saving offline only for public-domain / Creative Commons items; everything else streams only. */
+    fun isFreeLicence(name: String?, url: String?): Boolean {
+        val u = url.orEmpty().lowercase(); val n = name.orEmpty().lowercase()
+        return "creativecommons.org" in u || "public domain" in n || n.startsWith("cc ") || n.startsWith("cc0") || "creative commons" in n || "attribution" in n
+    }
+
+    suspend fun archiveQuery(query: String, popular: Boolean = true): List<ArchiveItem> = withContext(Dispatchers.IO) {
         val url = "https://archive.org/advancedsearch.php?q=${Util.enc(query)}" +
-            listOf("identifier", "title", "creator", "licenseurl").joinToString("") { "&fl%5B%5D=$it" } + "&rows=40&output=json" + (if (popular) "&sort%5B%5D=${Util.enc("downloads desc")}" else "")
+            listOf("identifier", "title", "creator", "licenseurl", "subject").joinToString("") { "&fl%5B%5D=$it" } + "&rows=40&output=json" + (if (popular) "&sort%5B%5D=${Util.enc("downloads desc")}" else "")
         val body = Http.get(url, 20000) ?: return@withContext emptyList()
         try {
             val docs = JSONObject(body).getJSONObject("response").getJSONArray("docs")
             (0 until docs.length()).mapNotNull { i ->
                 val d = docs.getJSONObject(i)
                 val id = d.optString("identifier").takeIf { it.isNotBlank() } ?: return@mapNotNull null
-                ArchiveItem(id, str(d.opt("title")).ifBlank { id }, str(d.opt("creator")), d.optString("licenseurl").ifBlank { null })
+                val title = str(d.opt("title")).ifBlank { id }
+                if (ContentFilter.hides(title, str(d.opt("creator")), str(d.opt("subject")))) return@mapNotNull null
+                val low = title.lowercase()
+                if (title.length < 3 || listOf("test", "untitled", "new recording", "asdf").any { low == it || low.startsWith("$it ") }) return@mapNotNull null
+                ArchiveItem(id, title, str(d.opt("creator")), d.optString("licenseurl").ifBlank { null })
             }
         } catch (_: Exception) { emptyList() }
     }
@@ -106,6 +126,7 @@ object FreeMusic {
                 if (!dl.lowercase().contains(".mp3")) return@mapNotNull null
                 val artist = up.optString("user_real_name").ifBlank { up.optString("user_name") }
                 val title = up.optString("upload_name").ifBlank { "Untitled" }
+                if (ContentFilter.hides(title, artist, up.optString("upload_tags"))) return@mapNotNull null
                 Item(streamTrack(Source.CcMixter, up.optString("upload_id").ifBlank { dl }, title, artist, "ccMixter", dl, 0, null),
                     up.optString("license_name").ifBlank { null }, up.optString("license_url").ifBlank { null },
                     up.optString("file_page_url").ifBlank { null })
@@ -122,13 +143,15 @@ object FreeMusic {
             (0 until books.length()).mapNotNull { i ->
                 val b = books.getJSONObject(i)
                 val rss = b.optString("url_rss").ifBlank { return@mapNotNull null }
+                if (ContentFilter.hides(b.optString("title"))) return@mapNotNull null
                 val authors = b.optJSONArray("authors")?.let { a ->
                     (0 until a.length()).joinToString(", ") { val x = a.getJSONObject(it); "${x.optString("first_name")} ${x.optString("last_name")}".trim() }
                 } ?: ""
                 val zip = b.optString("url_zip_file")
                 val art = Regex("archive\\.org/compress/([^/]+)").find(zip)?.groupValues?.get(1)?.let { "https://archive.org/services/img/$it" }
                 Book(b.optString("id"), b.optString("title").ifBlank { "Untitled" }, authors, rss,
-                    b.optString("url_librivox").ifBlank { null }, b.optString("totaltime"), art)
+                    b.optString("url_librivox").ifBlank { null }, b.optString("totaltime"), art,
+                    description = AskText.plain(b.optString("description")).take(1200))
             }
         } catch (_: Exception) { emptyList() }
     }

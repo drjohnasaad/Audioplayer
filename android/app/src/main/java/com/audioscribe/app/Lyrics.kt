@@ -36,6 +36,7 @@ object Lyrics {
 
     suspend fun find(t: Track, force: Boolean = false): LyricsDoc? = withContext(Dispatchers.IO) {
         if (!force) cached(t)?.let { return@withContext it }
+        if (Offline.on) return@withContext null   // offline: saved lyrics only
         val miss = missFile(t)
         if (!force && miss.exists() && System.currentTimeMillis() - miss.lastModified() < 3L * 86400_000) return@withContext null
 

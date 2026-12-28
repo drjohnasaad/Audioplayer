@@ -89,6 +89,7 @@ fun HomeScreen(onAlbum: (String) -> Unit, onRecent: () -> Unit, onFavorites: () 
             }
         }
         item { CommunityCard() }
+        item { DownloadsShelf() }
         if (themes.isNotEmpty()) item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Chip("All", Icons.Filled.Apps, theme == null) { theme = null } }
@@ -281,6 +282,7 @@ fun OnlineScreen() {
                         Text(e.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(listOf(e.date, if (e.durationMs > 0) Util.fmt(e.durationMs) else "").filter { it.isNotBlank() }.joinToString(" • "), color = Gray, fontSize = 12.sp)
                     }
+                    IconButton(onClick = { AskUi.open.value = tracks[i] }) { Icon(Icons.Filled.QuestionAnswer, "Ask this episode", tint = Color.White) }
                     IconButton(onClick = {
                         val msg = Downloader.start(ctx, e.audioUrl, e.title, p.name, p.name, e.artUrl)
                         Toast.makeText(ctx, msg ?: "Downloading for offline…", Toast.LENGTH_SHORT).show()
@@ -387,6 +389,8 @@ fun SettingsScreen(onSound: () -> Unit) {
                 Switch(checked = wave, onCheckedChange = { wave = it; Prefs.showWave = it },
                     colors = SwitchDefaults.colors(checkedThumbColor = Black, checkedTrackColor = Color.White))
             }
+            HorizontalDivider(color = Surface3)
+            OfflineAndContentSettings()
             HorizontalDivider(color = Surface3)
             Text("Translation", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
             OutlinedTextField(

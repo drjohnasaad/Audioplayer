@@ -17,6 +17,7 @@ struct MelodiaApp: App {
                 .tint(.white)
                 .preferredColorScheme(.dark)
                 .task {
+                    OfflineMode.install()
                     UIApplication.shared.isIdleTimerDisabled = true
                     UNUserNotificationCenter.current().delegate = NotificationHandler.shared
                     await library.scan(); player.restoreLast(); LiveActivityManager.shared.start(); CarAutoPlay.shared.start()
@@ -67,6 +68,7 @@ struct RootView: View {
         }
         .modifier(RoutedSheets(inNowPlaying: false))
         .modifier(UpdatePrompt())
+        .modifier(OfflineSuggestion())
         .sheet(isPresented: $showNowPlaying) { NowPlayingView() }
         .onChange(of: showNowPlaying) { router.nowPlayingOpen = $0 }
         .onChange(of: router.nowPlayingRequested) { if $0 { showNowPlaying = true; router.nowPlayingRequested = false } }

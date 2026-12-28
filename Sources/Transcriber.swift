@@ -66,7 +66,7 @@ final class Transcriber: ObservableObject {
     private var lyricsSweepRunning = false
     /// Songs captioned by speech recognition get one more try at finding real lyrics with the improved matcher.
     func lyricsSweep() {
-        guard !lyricsSweepRunning else { return }
+        guard !lyricsSweepRunning, !OfflineMode.isOn else { return }
         lyricsSweepRunning = true
         let ids = Library.shared.tracks.filter { $0.isSongLike && $0.captionSource != "lyrics" && $0.noLyrics != true && ($0.transcriptVersion ?? 0) < 6 }.map(\.id)
         Task {
@@ -196,7 +196,7 @@ final class Transcriber: ObservableObject {
             lastError = nil
             Library.shared.update(id) { $0.transcriptState = .running }
             // Songs: real synced lyrics first (speech recognition misses sung words over music).
-            if track.isSongLike && track.noLyrics != true, let lyr = await Lyrics.find(for: track) {
+            if track.isSongLike && track.noLyrics != true && !OfflineMode.isOn, let lyr = await Lyrics.find(for: track) {
                 Library.shared.update(id) {
                     $0.words = lyr.words
                     $0.transcript = lyr.lines; $0.translation = nil; $0.syncAnchors = nil; $0.lyricsOffset = nil
@@ -217,7 +217,7 @@ final class Transcriber: ObservableObject {
                     continue
                 }
                 // Songs with no lyrics found by name: look up the lines we heard, then use real lyrics if found.
-                if let tr = Library.shared.track(id), tr.isSongLike, tr.noLyrics != true {
+                if let tr = Library.shared.track(id), tr.isSongLike, tr.noLyrics != true, !OfflineMode.isOn {
                     Task {
                         if let lyr = await Lyrics.findByHeardWords(tr) {
                             Library.shared.update(id) {
@@ -293,9 +293,10 @@ final class Transcriber: ObservableObject {
     /// Returns a recognizer and whether it must run on-device.
     func recognizer(_ locale: String) -> (SFSpeechRecognizer, Bool)? {
         guard let r = SFSpeechRecognizer(locale: Locale(identifier: locale)) else { return nil }
-        if Self.useOnline && online && r.isAvailable { return (r, false) }
+        let net = online && !OfflineMode.isOn
+        if Self.useOnline && net && r.isAvailable { return (r, false) }
         if r.supportsOnDeviceRecognition { return (r, true) }
-        if online && r.isAvailable { return (r, false) }
+        if net && r.isAvailable { return (r, false) }
         return nil
     }
 

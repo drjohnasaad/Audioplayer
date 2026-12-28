@@ -129,8 +129,16 @@ object Playback {
             .build()
     }
 
-    fun play(ctx: Context, queue: List<Track>, index: Int) {
-        if (queue.isEmpty()) return
+    fun play(ctx: Context, queueIn: List<Track>, indexIn: Int) {
+        if (queueIn.isEmpty()) return
+        // Offline mode: only local files and downloads play.
+        val chosen = queueIn[indexIn.coerceIn(0, queueIn.lastIndex)]
+        if (Offline.on && !chosen.isLocal) {
+            android.widget.Toast.makeText(ctx, "Offline mode is on. Turn it off to stream.", android.widget.Toast.LENGTH_SHORT).show(); return
+        }
+        val queue = if (Offline.on) queueIn.filter { it.isLocal } else queueIn
+        val index = queue.indexOf(chosen).coerceAtLeast(0)
+        restoreSpeed(ctx, chosen)
         queue.filter { !it.isLocal || it.id.startsWith("ep:") || it.id.startsWith("fm:") || it.isLive }.forEach { Library.extra[it.id] = it }
         val p = player(ctx)
         saveNow()
@@ -148,6 +156,17 @@ object Playback {
             val i = (0 until p.mediaItemCount).firstOrNull { p.getMediaItemAt(it).mediaId == t.id } ?: return@launch
             if (p.getMediaItemAt(i).mediaMetadata.artworkUri == null) p.replaceMediaItem(i, item(t))
         }
+    }
+
+    /** Playback speed (pitch kept); long audio remembers it per show / book. */
+    fun setSpeed(ctx: Context, t: Track, s: Float) {
+        player(ctx).setPlaybackSpeed(s)
+        Prefs.putString("speed_" + Util.md5(t.album.ifBlank { t.artist }), s.toString())
+    }
+    fun restoreSpeed(ctx: Context, t: Track) {
+        val long = t.durationMs > 10 * 60_000 || t.id.startsWith("ep:") || t.id.startsWith("fm:LibriVox")
+        val s = if (long) Prefs.getString("speed_" + Util.md5(t.album.ifBlank { t.artist }))?.toFloatOrNull() ?: 1f else 1f
+        player(ctx).setPlaybackSpeed(s)
     }
 
     fun toggle(ctx: Context) { val p = player(ctx); if (p.isPlaying) p.pause() else { if (p.playbackState == Player.STATE_ENDED) p.seekTo(0); p.play() } }

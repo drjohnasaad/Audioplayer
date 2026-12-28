@@ -8,6 +8,7 @@ import CryptoKit
 struct OnlineView: View {
     enum Service: String, CaseIterable { case free = "Free Music", radio = "Radio", podcasts = "Podcasts", youtube = "YouTube", spotify = "Spotify" }
     @State private var service: Service = .free
+    @ObservedObject private var offline = OfflineMode.shared
 
     var body: some View {
         NavigationStack {
@@ -17,12 +18,14 @@ struct OnlineView: View {
                 }
                 .pickerStyle(.segmented)
                 .padding(.horizontal).padding(.vertical, 8)
+                if offline.enabled { OfflineBanner() } else {
                 switch service {
                 case .free: FreeMusicGalleryView()
                 case .radio: RadioGalleryView()
                 case .podcasts: PodcastSearchView()
                 case .youtube: YouTubeView()
                 case .spotify: SpotifyView()
+                }
                 }
             }
             .navigationTitle(service.rawValue)
@@ -269,14 +272,23 @@ struct Episode: Identifiable, Hashable {
     let title: String
     let date: String
     let audioURL: URL
+    /// Published transcript (<podcast:transcript url= type=>) when the feed has one; preferred by Ask.
+    var transcriptURL: URL? = nil
+    var transcriptType: String = ""
+    /// Show notes (description), plain text, used by Ask when there's no transcript yet.
+    var notes: String = ""
 }
 
 final class RSSParser: NSObject, XMLParserDelegate {
     var episodes: [Episode] = []
     private var inItem = false, text = "", title = "", date = "", guid = "", enclosure: URL?
+    private var transcripts: [(URL, String)] = [], notes = ""
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String] = [:]) {
-        if name == "item" { inItem = true; title = ""; date = ""; guid = ""; enclosure = nil }
+        if name == "item" { inItem = true; title = ""; date = ""; guid = ""; enclosure = nil; transcripts = []; notes = "" }
         if inItem, name == "enclosure", let u = attributes["url"], let url = URL(string: u) { enclosure = url }
+        if inItem, name == "podcast:transcript" || name.hasSuffix(":transcript"), let u = attributes["url"], let url = URL(string: u) {
+            transcripts.append((url, (attributes["type"] ?? "").lowercased()))
+        }
         text = ""
     }
     func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
@@ -288,9 +300,18 @@ final class RSSParser: NSObject, XMLParserDelegate {
         case "title": if title.isEmpty { title = v }
         case "pubDate": date = String(v.prefix(16))
         case "guid": guid = v
+        case "description", "itunes:summary", "content:encoded":
+            let plain = AskText.plain(v)
+            if plain.count > notes.count { notes = String(plain.prefix(6000)) }
         case "item":
             inItem = false
-            if let e = enclosure { episodes.append(Episode(id: guid.isEmpty ? e.absoluteString : guid, title: title, date: date, audioURL: e)) }
+            if let e = enclosure {
+                // Prefer timed formats: WebVTT > SRT > JSON > HTML/plain text.
+                func rank(_ t: String) -> Int { t.contains("vtt") ? 0 : t.contains("srt") || t.contains("subrip") ? 1 : t.contains("json") ? 2 : 3 }
+                let best = transcripts.sorted { rank($0.1) < rank($1.1) }.first
+                episodes.append(Episode(id: guid.isEmpty ? e.absoluteString : guid, title: title, date: date, audioURL: e,
+                                        transcriptURL: best?.0, transcriptType: best?.1 ?? "", notes: notes))
+            }
         default: break
         }
     }
@@ -320,6 +341,7 @@ final class Downloads: ObservableObject {
                 let (tmp, _) = try await URLSession.shared.download(from: ep.audioURL)
                 try? FileManager.default.removeItem(at: dest)
                 try FileManager.default.moveItem(at: tmp, to: dest)
+                EpisodeMeta.save(fileName: dest.lastPathComponent, episode: ep)
                 progress[ep.id] = nil
                 done.insert(ep.id)
                 UserDefaults.standard.set(Array(done), forKey: "downloadedEpisodes")
@@ -382,6 +404,7 @@ struct EpisodesView: View {
     let show: PodcastShow
     @State private var episodes: [Episode] = []
     @State private var loading = true
+    @State private var asking: Episode?
     @ObservedObject private var dl = Downloads.shared
 
     var body: some View {
@@ -394,8 +417,10 @@ struct EpisodesView: View {
                         Text(ep.date).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
+                    Button { asking = ep } label: { Image(systemName: "bubble.left.and.text.bubble.right").font(.title3) }
+                        .buttonStyle(.borderless).accessibilityLabel("Ask this episode")
                     if dl.done.contains(ep.id) {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.white)
                     } else if let p = dl.progress[ep.id] {
                         ProgressView(value: p).frame(width: 44)
                     } else {
@@ -408,6 +433,7 @@ struct EpisodesView: View {
         }
         .listStyle(.plain)
         .navigationTitle(show.collectionName)
+        .sheet(item: $asking) { ep in AskEpisodeSheet(target: AskTarget.online(ep, show: show), onlineURL: ep.audioURL.absoluteString) }
         .task {
             defer { loading = false }
             guard let f = show.feedUrl, let url = URL(string: f), let (d, _) = try? await URLSession.shared.data(from: url) else { return }

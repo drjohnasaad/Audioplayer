@@ -208,8 +208,10 @@ fun NowPlayingScreen(onClose: () -> Unit, onSound: () -> Unit) {
                     Icon(Icons.Filled.RepeatOne, "Repeat one", tint = if (repeatOne) Color.White else Gray.copy(alpha = 0.6f))
                 }
             }
+            if (!t.isLive) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) { SpeedAndSleepRow(t) }
             // bottom actions
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                if (AskUi.eligible(t)) ActionChip(Icons.Filled.QuestionAnswer, "Ask", false) { AskUi.open.value = t }
                 ActionChip(if (showLyrics) Icons.Filled.Album else Icons.Filled.Lyrics, if (showLyrics) "Cover" else "Lyrics", showLyrics) { showLyrics = !showLyrics }
                 ActionChip(Icons.Filled.Translate, if (translating) (trStatus ?: "Translating…") else "Translate", translate) {
                     translate = !translate; Prefs.showTranslation = translate
@@ -324,9 +326,10 @@ private fun KaraokeList(doc: LyricsDoc, tr: Map<Int, String>, pos: Long, onSeek:
 @Composable
 fun SoundWave(playing: Boolean, modifier: Modifier) {
     val sid by Playback.sessionId.collectAsState()
+    val offline by Offline.state.collectAsState()
     var wave by remember { mutableStateOf<ByteArray?>(null) }
-    DisposableEffect(sid) {
-        val v = try {
+    DisposableEffect(sid, offline) {
+        val v = if (offline) null else try {   // battery saver: no visualizer
             Visualizer(sid).apply {
                 captureSize = Visualizer.getCaptureSizeRange()[0].coerceAtLeast(256)
                 setDataCaptureListener(object : Visualizer.OnDataCaptureListener {

@@ -178,6 +178,11 @@ struct NowPlayingView: View {
                         Spacer()
                         TranslateButton(track: t, showLyrics: $showTranscript)
                         Spacer()
+                        if AskTarget.eligible(t) && !KidsMode.shared.enabled && t.rootKey != "stream-live" {
+                            BottomIcon(icon: "bubble.left.and.text.bubble.right", on: false) { SheetRouter.shared.show(.ask(t.id)) }
+                                .accessibilityLabel("Ask this episode")
+                            Spacer()
+                        }
                         Menu {
                             ForEach(VoiceMode.allCases) { m in
                                 Button { player.setVoiceMode(m) } label: {
@@ -217,6 +222,9 @@ struct NowPlayingView: View {
                                 Button { SheetRouter.shared.show(.sing) } label: { Label("Sing Along (score)", systemImage: "music.mic") }
                             }
                             if !KidsMode.shared.enabled {
+                                if AskTarget.eligible(t) && t.rootKey != "stream-live" {
+                                    Button { SheetRouter.shared.show(.ask(t.id)) } label: { Label("Ask this Episode", systemImage: "bubble.left.and.text.bubble.right") }
+                                }
                                 if !t.transcript.isEmpty {
                                     Button { SheetRouter.shared.show(.talk(t.id)) } label: { Label("Summary, Chapters & Verses", systemImage: "list.bullet.rectangle") }
                                 }
@@ -607,7 +615,9 @@ enum Theme {
 /// Live sound wave, faint, behind the time bar.
 struct SoundWave: View {
     @ObservedObject private var spectrum = Spectrum.shared
+    @ObservedObject private var offline = OfflineMode.shared
     var body: some View {
+        if offline.enabled { Color.clear } else {
         GeometryReader { geo in
             let n = spectrum.levels.count
             let w = geo.size.width / CGFloat(n)
@@ -620,6 +630,7 @@ struct SoundWave: View {
                 }
             }
             .animation(.linear(duration: 0.06), value: spectrum.levels)
+        }
         }
     }
 }

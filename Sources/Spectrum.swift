@@ -21,6 +21,7 @@ final class Spectrum: ObservableObject {
     }
 
     private func process(_ buf: AVAudioPCMBuffer) {
+        guard !OfflineMode.isOn else { return }   // battery saver: no visualizer work
         guard let ch = buf.floatChannelData, Int(buf.frameLength) >= n, let setup else { return }
         var frame = [Float](repeating: 0, count: n)
         vDSP_vmul(ch[0], 1, window, 1, &frame, 1, vDSP_Length(n))

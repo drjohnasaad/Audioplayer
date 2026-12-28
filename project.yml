@@ -13,8 +13,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.johnsaad.audioscribe
-        MARKETING_VERSION: "3.0.3"
-        CURRENT_PROJECT_VERSION: "18"
+        MARKETING_VERSION: "3.0.4"
+        CURRENT_PROJECT_VERSION: "19"
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1,2"
         GENERATE_INFOPLIST_FILE: NO
@@ -31,8 +31,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.johnsaad.audioscribe.widget
-        MARKETING_VERSION: "3.0.3"
-        CURRENT_PROJECT_VERSION: "18"
+        MARKETING_VERSION: "3.0.4"
+        CURRENT_PROJECT_VERSION: "19"
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_NSExtension_NSExtensionPointIdentifier: com.apple.widgetkit-extension
         INFOPLIST_KEY_CFBundleDisplayName: Melodia

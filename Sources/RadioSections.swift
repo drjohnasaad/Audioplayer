@@ -35,6 +35,7 @@ extension FreeMusic {
 
     static func stationTrack(_ s: [String: Any]) -> Track? {
         guard playable(s), let url = streamURL(s), let uuid = s["stationuuid"] as? String else { return nil }
+        if ContentFilter.hides(s["name"] as? String, s["tags"] as? String) { return nil }
         let name = (s["name"] as? String ?? "Radio").trimmingCharacters(in: .whitespacesAndNewlines)
         let codec = (s["codec"] as? String ?? "").uppercased()
         let tags = (s["tags"] as? String ?? "").split(separator: ",").prefix(2).joined(separator: ", ")
@@ -139,7 +140,7 @@ struct RadioSectionsView: View {
 
     var chips: [Chip] {
         switch region {
-        case .egypt: return [Chip(label: "Quran", tags: ["quran"], names: ["قرآن", "القرآن"]), Chip(label: "News", tags: ["news"], names: []),
+        case .egypt: return (ContentFilter.showIslamic ? [Chip(label: "Quran", tags: ["quran"], names: ["قرآن", "القرآن"])] : []) + [Chip(label: "News", tags: ["news"], names: []),
                              Chip(label: "Music", tags: ["music", "pop", "arabic music"], names: []), Chip(label: "Talk", tags: ["talk"], names: []),
                              Chip(label: "Christian/Coptic", tags: ["coptic", "christian"], names: ["coptic"])]
         case .usa: return [Chip(label: "Pop", tags: ["pop"], names: []), Chip(label: "Country", tags: ["country"], names: []),

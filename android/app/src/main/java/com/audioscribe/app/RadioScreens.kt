@@ -42,11 +42,12 @@ private val egyptChips get() = Radio.chips(Radio.Region.Egypt)
 private val usaChips get() = Radio.chips(Radio.Region.USA)
 
 /** Shelves, in order: (title, loader). Favorites and the search come first in the screen. */
-private val shelfDefs: List<Pair<String, suspend () -> List<Track>>> = listOf(
+private val shelfDefs: List<Pair<String, suspend () -> List<Track>>> get() = listOf<Pair<String, suspend () -> List<Track>>>(
     "Featured Egypt" to { Radio.featuredEgypt() },
+    "Coptic & Christian Radio" to { Radio.christian() },
     "Egypt (Arabic)" to { Radio.country("EG") },
     "USA" to { Radio.country("US") },
-    "Quran" to { Radio.country("EG", egyptChips.first { it.label == "Quran" }) },
+) + (if (ContentFilter.showIslamic) listOf<Pair<String, suspend () -> List<Track>>>("Quran" to { Radio.country("EG", Radio.Chip("Quran", listOf("quran"), listOf("قرآن", "القرآن"))) }) else emptyList()) + listOf<Pair<String, suspend () -> List<Track>>>(
     "News" to {
         coroutineScope {
             val eg = async { Radio.country("EG", egyptChips.first { it.label == "News" }) }
@@ -54,7 +55,6 @@ private val shelfDefs: List<Pair<String, suspend () -> List<Track>>> = listOf(
             eg.await().take(25) + us.await().take(25)
         }
     },
-    "Coptic/Christian" to { Radio.country("EG", egyptChips.first { it.label == "Coptic/Christian" }) },
 )
 
 @Composable

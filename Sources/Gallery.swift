@@ -35,7 +35,7 @@ final class RemoteArt {
     func load(_ url: String?) async -> UIImage? {
         guard let url, !url.isEmpty else { return nil }
         if let c = cached(url) { return c }
-        if hasFailed(url) { return nil }
+        if hasFailed(url) || OfflineMode.isOn { return nil }   // offline: cached covers only, nothing marked as failed
         guard let u = URL(string: url) else { return nil }
         var req = URLRequest(url: u); req.timeoutInterval = 15
         req.setValue(FreeMusic.ua, forHTTPHeaderField: "User-Agent")
@@ -190,7 +190,15 @@ final class FreeMusicShelves: ObservableObject {
     static let shared = FreeMusicShelves()
     static let archiveShelves = [("Popular on the Archive", "music"), ("Jazz 78s", "jazz"), ("Hymns & Worship", "hymn"),
                                  ("Classical", "classical"), ("Arabic", "arabic"), ("Live Concerts", "grateful dead")]
-    static let mixShelves = [("Chill", "chill"), ("Instrumental", "instrumental"), ("Piano", "piano"), ("Ambient", "ambient"), ("Hip hop", "hip_hop")]
+    static let mixShelves = [("Chill", "chill"), ("Worship", "worship"), ("Instrumental", "instrumental"), ("Piano", "piano"), ("Ambient", "ambient"), ("Hip hop", "hip_hop")]
+    /// Christian shelves: full Internet Archive queries (most downloaded first).
+    static let christianShelves: [(String, String)] = [
+        ("Coptic Hymns", "(subject:(coptic) OR title:(coptic) OR subject:(tasbeha) OR title:(tasbeha) OR title:(\"coptic hymns\") OR title:(\"coptic orthodox\") OR title:(\"الألحان القبطية\") OR title:(تسبحة) OR subject:(تسبحة) OR title:(ألحان) OR subject:(\"coptic orthodox\")) AND mediatype:audio"),
+        ("Arabic Christian Praise · ترانيم", "(title:(ترانيم) OR subject:(ترانيم) OR title:(ترنيمة) OR title:(taraneem) OR subject:(taraneem) OR subject:(\"arabic christian\") OR title:(\"arabic christian\") OR title:(\"arabic worship\")) AND mediatype:audio"),
+        ("Christian & Gospel", "(subject:(gospel) OR subject:(hymns) OR subject:(\"christian music\") OR subject:(worship)) AND mediatype:audio AND (licenseurl:*creativecommons* OR licenseurl:*publicdomain* OR collection:78rpm OR collection:georgeblood)"),
+    ]
+    @Published var christian: [String: [FreeMusic.ArchiveItem]] = [:]
+    @Published var arabicBooks: [AudiobookItem]?
     @Published var archive: [String: [FreeMusic.ArchiveItem]] = [:]
     @Published var mixes: [String: [Track]] = [:]
     @Published var books: [FreeMusic.Book]?
@@ -200,6 +208,8 @@ final class FreeMusicShelves: ObservableObject {
         guard !started else { return }
         started = true
         for (t, q) in Self.archiveShelves { Task { archive[t] = await FreeMusic.archiveSearch(q, popular: true) } }
+        for (t, q) in Self.christianShelves { Task { christian[t] = await FreeMusic.archiveQuery(q, popular: true) } }
+        Task { arabicBooks = await Audiobooks.archive("ar", "") }
         for (t, tag) in Self.mixShelves { Task { mixes[t] = await FreeMusic.ccmixter(search: "", tags: tag) } }
         Task {
             var all: [FreeMusic.Book] = []
@@ -243,8 +253,14 @@ struct FreeMusicGalleryView: View {
                 } else {
                     let a0 = FreeMusicShelves.archiveShelves[0].0, m0 = FreeMusicShelves.mixShelves[0].0
                     GalleryShelf(title: a0, items: shelves.archive[a0]) { a in tile(.archive(a)) }
+                    ForEach(FreeMusicShelves.christianShelves, id: \.0) { s in
+                        GalleryShelf(title: s.0, items: shelves.christian[s.0]) { a in tile(.archive(a)) }
+                    }
                     mixShelf(m0)
                     GalleryShelf(title: "Audiobooks", items: shelves.books) { b in tile(.book(b)) }
+                    GalleryShelf(title: "Arabic Audiobooks · كتب صوتية", items: shelves.arabicBooks) { b in
+                        NavigationLink { AudiobookView(item: b) } label: { CoverTile(art: b.art, title: b.title, subtitle: b.author) }.buttonStyle(.plain)
+                    }
                     ForEach(Array(FreeMusicShelves.archiveShelves.dropFirst().enumerated()), id: \.offset) { i, s in
                         GalleryShelf(title: s.0, items: shelves.archive[s.0]) { a in tile(.archive(a)) }
                         if i + 1 < FreeMusicShelves.mixShelves.count { mixShelf(FreeMusicShelves.mixShelves[i + 1].0) }
@@ -338,7 +354,7 @@ struct FmCollectionView: View {
 final class RadioShelves: ObservableObject {
     static let shared = RadioShelves()
     @Published var shelves: [String: [Track]] = [:]
-    static let order = ["Featured Egypt", "Egypt (Arabic)", "USA", "Quran", "News", "Coptic/Christian"]
+    static var order: [String] { ["Featured Egypt", "Coptic & Christian Radio", "Egypt (Arabic)", "USA"] + (ContentFilter.showIslamic ? ["Quran"] : []) + ["News"] }
     private var started = false
 
     static func load(_ title: String) async -> [Track] {
@@ -351,7 +367,13 @@ final class RadioShelves: ObservableObject {
             async let eg = FreeMusic.country("EG", tags: ["news"])
             async let us = FreeMusic.country("US", tags: ["news"])
             return Array(await eg.prefix(25)) + Array(await us.prefix(25))
-        case "Coptic/Christian": return await FreeMusic.country("EG", tags: ["coptic", "christian"], names: ["coptic"])
+        case "Coptic & Christian Radio":
+            // Egypt first, then the USA, then anywhere; one copy of each station.
+            async let eg = FreeMusic.country("EG", tags: ["coptic", "christian", "gospel", "worship"], names: ["coptic", "قبطي", "ترانيم"])
+            async let us = FreeMusic.country("US", tags: ["coptic", "christian", "gospel", "worship"], names: ["coptic"])
+            async let world = FreeMusic.radio(.tag("coptic"))
+            var seen = Set<String>()
+            return (Array(await eg.prefix(30)) + Array(await world.prefix(15)) + Array(await us.prefix(30))).filter { seen.insert($0.id).inserted }
         default: return []
         }
     }
@@ -441,7 +463,7 @@ struct RadioGalleryView: View {
 
     var chips: [(String, [String], [String])] {
         switch region {
-        case "Egypt (Arabic)": return [("Quran", ["quran"], ["قرآن", "القرآن"]), ("News", ["news"], []), ("Music", ["music", "pop", "arabic music"], []),
+        case "Egypt (Arabic)": return (ContentFilter.showIslamic ? [("Quran", ["quran"], ["قرآن", "القرآن"])] : []) + [("News", ["news"], []), ("Music", ["music", "pop", "arabic music"], []),
                                        ("Talk", ["talk"], []), ("Coptic/Christian", ["coptic", "christian"], ["coptic"])]
         case "USA": return [("Pop", ["pop"], []), ("Country", ["country"], []), ("Jazz", ["jazz"], []), ("News", ["news"], []), ("Christian", ["christian"], [])]
         default: return []

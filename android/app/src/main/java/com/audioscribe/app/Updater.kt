@@ -55,6 +55,7 @@ object Updater {
     /** [manual] = from Settings: ignores the once-a-day limit and the skipped version, and reports "up to date". */
     fun check(ctx: Context, manual: Boolean = false, onResult: (String) -> Unit = {}) {
         val now = System.currentTimeMillis()
+        if (Offline.on) { if (manual) onResult("Offline mode is on. Turn it off to check for updates."); return }
         if (!manual && now - (Prefs.getString("upd_last")?.toLongOrNull() ?: 0) < 24 * 3600_000L) return
         scope.launch {
             val body = Http.get(API, 12000)
@@ -81,6 +82,7 @@ object Updater {
     /** Downloads the APK with progress, then hands it to Android's installer. */
     fun download(ctx: Context, r: Release) {
         val url = r.apkUrl ?: run { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.page)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return }
+        if (Offline.on) return
         state.value = State.Downloading(r, 0f)
         scope.launch {
             try {

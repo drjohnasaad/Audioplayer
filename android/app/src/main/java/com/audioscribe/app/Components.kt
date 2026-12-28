@@ -117,6 +117,7 @@ fun RoundIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: Strin
 object UiBus {
     val snackbar = androidx.compose.material3.SnackbarHostState()
     var deleteLauncher: ((android.content.IntentSender, Track) -> Unit)? = null
+    var goLibrary: (() -> Unit)? = null
     private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
 
     /** Hide the row, offer Undo for a few seconds, then delete: our downloads directly, device songs through Android's own confirmation. */

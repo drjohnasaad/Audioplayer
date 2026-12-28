@@ -16,7 +16,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 data class Podcast(val id: Long, val name: String, val author: String, val feedUrl: String, val artUrl: String)
-data class Episode(val title: String, val audioUrl: String, val date: String, val durationMs: Long, val artUrl: String, val summary: String)
+data class Episode(val title: String, val audioUrl: String, val date: String, val durationMs: Long, val artUrl: String, val summary: String,
+                   /** Published transcript (<podcast:transcript>) and full show notes, used by Ask this episode. */
+                   val transcriptUrl: String = "", val transcriptType: String = "", val notes: String = "")
 
 object Podcasts {
     suspend fun search(term: String): List<Podcast> = withContext(Dispatchers.IO) {
@@ -43,24 +45,33 @@ object Podcasts {
         parser.setInput(xml.reader())
         val out = ArrayList<Episode>()
         var inItem = false
-        var title = ""; var url = ""; var date = ""; var dur = 0L; var art = ""; var sum = ""
+        var title = ""; var url = ""; var date = ""; var dur = 0L; var art = ""; var sum = ""; var notes = ""
+        val trs = ArrayList<Pair<String, String>>()
         var ev = parser.eventType
         while (ev != XmlPullParser.END_DOCUMENT) {
             val name = parser.name
             if (ev == XmlPullParser.START_TAG) {
                 when {
-                    name == "item" -> { inItem = true; title = ""; url = ""; date = ""; dur = 0; art = ""; sum = "" }
+                    name == "item" -> { inItem = true; title = ""; url = ""; date = ""; dur = 0; art = ""; sum = ""; notes = ""; trs.clear() }
+                    inItem && (name == "podcast:transcript" || name.endsWith(":transcript")) ->
+                        parser.getAttributeValue(null, "url")?.let { trs += it to (parser.getAttributeValue(null, "type") ?: "").lowercase() }
                     inItem && name == "title" -> title = parser.nextText().trim()
                     inItem && name == "enclosure" -> url = parser.getAttributeValue(null, "url") ?: url
                     inItem && name == "pubDate" -> date = parser.nextText().trim().take(16)
                     inItem && name == "itunes:duration" -> dur = parseDur(parser.nextText())
                     inItem && name == "itunes:image" -> art = parser.getAttributeValue(null, "href") ?: ""
-                    inItem && (name == "itunes:summary" || name == "description") && sum.isEmpty() ->
-                        sum = parser.nextText().replace(Regex("<[^>]+>"), "").trim().take(200)
+                    inItem && (name == "itunes:summary" || name == "description" || name == "content:encoded") -> {
+                        val plain = AskText.plain(parser.nextText())
+                        if (sum.isEmpty()) sum = plain.take(200)
+                        if (plain.length > notes.length) notes = plain.take(6000)
+                    }
                 }
             } else if (ev == XmlPullParser.END_TAG && name == "item") {
                 inItem = false
-                if (url.isNotBlank()) out += Episode(title, url, date, dur, art.ifBlank { fallbackArt }, sum)
+                fun rank(t: String) = when { "vtt" in t -> 0; "srt" in t || "subrip" in t -> 1; "json" in t -> 2; else -> 3 }
+                val best = trs.minByOrNull { rank(it.second) }
+                if (url.isNotBlank()) out += Episode(title, url, date, dur, art.ifBlank { fallbackArt }, sum,
+                    best?.first ?: "", best?.second ?: "", notes)
                 if (out.size >= 100) break
             }
             ev = parser.next()
@@ -73,7 +84,8 @@ object Podcasts {
         return when (p.size) { 3 -> (p[0] * 3600 + p[1] * 60 + p[2]) * 1000; 2 -> (p[0] * 60 + p[1]) * 1000; 1 -> p[0] * 1000; else -> 0 }
     }
 
-    fun asTrack(p: Podcast, e: Episode) = Track(
+    fun asTrack(p: Podcast, e: Episode): Track { EpisodeMeta.save(e); return track(p, e) }
+    private fun track(p: Podcast, e: Episode) = Track(
         id = "ep:" + Util.md5(e.audioUrl), uri = e.audioUrl, title = e.title, artist = p.name, album = p.name,
         durationMs = e.durationMs, isLocal = false, artUrl = e.artUrl,
     )
@@ -156,6 +168,7 @@ object Downloader {
     }
 
     private suspend fun fetch(url: String, title: String?, artist: String?, onProgress: (Long, Long) -> Unit): File {
+        if (Offline.on) throw Exception("Offline mode is on. Turn it off to download.")
         var c = URL(url).openConnection() as HttpURLConnection
         c.instanceFollowRedirects = true
         c.setRequestProperty("User-Agent", Http.UA)

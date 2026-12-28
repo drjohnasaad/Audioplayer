@@ -18,8 +18,8 @@ android {
         applicationId = "com.audioscribe.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "1.3.1"
+        versionCode = 7
+        versionName = "1.4"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }   // phones only; keeps ML Kit native libs small
     }
@@ -74,6 +74,8 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.8.0")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.mlkit:language-id:17.0.6")
+    // Ask this episode: Gemini Nano through ML Kit GenAI Prompt API (AICore); checked at runtime, most phones fall back to transcript search
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20231013")   // real org.json (android.jar only has stubs)
 }

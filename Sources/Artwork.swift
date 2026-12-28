@@ -133,6 +133,7 @@ final class Artwork: ObservableObject {
     }
 
     private func schedule(_ id: String, useKeywords: Bool, force: Bool = false) {
+        guard !OfflineMode.isOn else { return }   // nothing is looked up (or marked "not found") while offline
         guard !inFlight.contains(id) else { return }
         inFlight.insert(id)
         waiting.append((id, force))

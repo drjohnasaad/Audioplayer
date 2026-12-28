@@ -42,7 +42,7 @@ class PlaybackService : MediaLibraryService() {
     override fun onCreate() {
         super.onCreate()
         // Android Auto can start the service without the app having been opened
-        Prefs.init(this); Dirs.app = applicationContext; Library.init(); History.load(); Radio.loadFavorites()
+        Prefs.init(this); Offline.init(); Dirs.app = applicationContext; Library.init(); History.load(); Radio.loadFavorites()
         if (Library.tracks.value.isEmpty()) scope.launch { try { Library.scan(this@PlaybackService, MainActivity.hasAudioPermission(this@PlaybackService)) } catch (_: Exception) { } }
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

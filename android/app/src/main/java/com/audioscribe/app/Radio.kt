@@ -25,7 +25,7 @@ object Radio {
     enum class Region(val label: String) { Egypt("Egypt (Arabic)"), USA("USA"), Favorites("Favorites"), World("World") }
 
     fun chips(r: Region): List<Chip> = when (r) {
-        Region.Egypt -> listOf(Chip("Quran", listOf("quran"), listOf("قرآن", "القرآن")), Chip("News", listOf("news")),
+        Region.Egypt -> (if (ContentFilter.showIslamic) listOf(Chip("Quran", listOf("quran"), listOf("قرآن", "القرآن"))) else emptyList()) + listOf(Chip("News", listOf("news")),
             Chip("Music", listOf("music", "pop", "arabic music")), Chip("Talk", listOf("talk")),
             Chip("Coptic/Christian", listOf("coptic", "christian"), listOf("coptic")))
         Region.USA -> listOf(Chip("Pop", listOf("pop")), Chip("Country", listOf("country")), Chip("Jazz", listOf("jazz")),
@@ -76,6 +76,7 @@ object Radio {
         if (!playable(s)) return null
         val url = streamUrl(s) ?: return null
         val uuid = s.optString("stationuuid").ifBlank { return null }
+        if (ContentFilter.hides(s.optString("name"), s.optString("tags"))) return null
         val name = s.optString("name").trim().ifBlank { "Radio" }
         val tags = s.optString("tags").split(",").map { it.trim() }.filter { it.isNotBlank() }.take(2).joinToString(", ")
         val place = listOf(s.optString("state"), s.optString("country")).firstOrNull { it.isNotBlank() }
@@ -105,6 +106,15 @@ object Radio {
         }
         rank(all).mapNotNull { stationTrack(it) }
     }
+
+    /** Coptic & Christian radio: Egypt first, then anywhere tagged coptic, then the USA; one copy of each. */
+    suspend fun christian(): List<Track> = withContext(Dispatchers.IO) { coroutineScope {
+        val tags = listOf("coptic", "christian", "gospel", "worship")
+        val eg = async { country("EG", Chip("Coptic", tags, listOf("coptic", "قبطي", "ترانيم"))) }
+        val world = async { rank(query("/json/stations/search", listOf("hidebroken" to "true", "order" to "clickcount", "reverse" to "true", "limit" to "40", "tag" to "coptic"))).mapNotNull { stationTrack(it) } }
+        val us = async { country("US", Chip("Christian", tags, listOf("coptic"))) }
+        (eg.await().take(30) + world.await().take(15) + us.await().take(30)).distinctBy { it.id }
+    } }
 
     /** World: search by name, or Arabic-tagged stations when the box is empty (same as iPhone). */
     suspend fun world(search: String): List<Track> = withContext(Dispatchers.IO) {

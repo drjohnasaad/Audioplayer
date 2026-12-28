@@ -3,6 +3,20 @@
 All versions were built on 26–27 December 2026 on a Linux host and have not been tested on real devices. The iOS app's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
 
+## 1.4 (versionCode 7) (Dec 27, 2026)
+- **Ask this episode** (Now Playing *Ask* chip for podcasts, audiobooks and long audio, and a button on every podcast episode): chat with quick chips (Summarize, Key points, What did they say about…), mic input (on-device recognizer when the phone has one), answers with tappable [mm:ss] times, read-aloud with Android TextToSpeech (Arabic voice for Arabic answers).
+- **Talk mode**: hands-free back-and-forth; the episode pauses, Melodia listens, answers aloud while the answer streams, listens for a follow-up; "continue" / "resume" / "كمّل" or silence resumes the episode, "stop" / "خلاص" ends.
+- **Transcripts**: the feed's `<podcast:transcript>` first (cached), else on-device transcription of the episode audio (Android 13+ with an on-device speech model: decoded to 16 kHz PCM and fed to `SpeechRecognizer` with `EXTRA_AUDIO_SOURCE`; times approximate), else the show notes.
+- **Answers on the phone only**: Gemini Nano through ML Kit GenAI Prompt API (`com.google.mlkit:genai-prompt:1.0.0`, AICore), checked at runtime and downloaded by AICore when offered. Arabic questions/excerpts are translated to English with ML Kit and the answer translated back. Phones without Gemini Nano (most phones; it needs e.g. Pixel 9 / Galaxy S25 class) get transcript search: closest moments with times and extractive key points.
+- **Library › Songs | Downloads | Audiobooks** segments; *Downloads*: every in-app download with cover, kind, size, storage total, Newest / Name sort, search, swipe left delete with Undo, swipe right favorite, Play all / Shuffle; Downloads shelf on the Library home.
+- **Audiobooks**: LibriVox + Internet Archive (LibriVox recordings, audio_bookspoetry, Arabic كتاب مسموع / كتب صوتية, PD/CC only), English / العربية chips, search, book page (cover, author, description, licence, chapters, % heard), Resume at the last chapter and position, Download book / chapter (PD/CC only), Continue listening, Saved audiobooks; Arabic audiobooks shelf in Free Music.
+- **Playback speed** 0.75×–2× (remembered per show/book for long audio) and a **sleep timer** (15/30/45/60 min with fade, or end of chapter/episode) in Now Playing.
+- **Offline mode (battery saver)**: Settings switch and Online/Offline pill in the Library header, remembered. `Http`, the downloader, the updater and Coil (OkHttp interceptor) refuse network while on; streams are refused; Free, Radio and Online tabs show an "Offline mode is on" banner; visualizer off; lyrics from the local cache only. One-time prompt when battery < 20 %.
+- **Christian music**: Coptic Hymns, Arabic Christian Praise · ترانيم, Christian & Gospel shelves (Internet Archive, by downloads), ccMixter Worship, Coptic & Christian Radio shelf (EG first, then US).
+- **Licences**: Save to library only for public-domain / Creative Commons items; others show "Stream only".
+- **Islamic content hidden by default** (Quran shelf/chip removed; stations/items matching Quran/Islam words filtered from Radio, Featured Egypt, search, Free Music, Audiobooks and Android Auto); Settings › Content › *Show Islamic content*.
+- Picture in Picture: not added; the Android app has no Videos tab.
+
 ## 1.3.1 (versionCode 6) (Dec 27, 2026)
 - **☕ Buy me a coffee**: Settings row under "Join the Melodia Community" and a small coffee chip in the one-time community card; both open the PayPal tip link (ACTION_VIEW, so the PayPal app or the browser handles it). White on dark.
 - **Bottom bar**: all six tabs stay visible on 360 dp phones: short labels ("Free", "Radio"), TalkBack still reads "Free Music"; the label size no longer grows with the system font size (min 8.5 sp), so labels don't crowd each other. The tabs were never behind a flag or first-run setting.

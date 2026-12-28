@@ -6,16 +6,16 @@ _base=os.environ.get('BASE_IPA_DIR','/tmp/ipa')+'/Payload/'
 src=_base+('Melodia.app' if os.path.isdir(_base+'Melodia.app') else 'AudioScribe.app')
 app=os.environ.get('BUILD_DIR','/tmp/build')+'/Payload/Melodia.app'
 model=os.environ.get('DEMUCS_MODEL', os.environ.get('DEMUCS_DIR','/tmp/demucs')+'/creative_apps/DemucsDemo/DemucsDemo/HTDemucs_SourceSeparation_F32.mlpackage')
-VERSION, BUILD = '3.0.3', '18'
+VERSION, BUILD = '3.0.4', '19'
 NAME = 'Melodia'
 icons=os.path.join(here,'Resources','AppIcon')
 p=plistlib.load(open(src+'/Info.plist','rb'))
 p.update({'MinimumOSVersion':'16.1','CFBundleExecutable':'Melodia','CFBundleShortVersionString':VERSION,'CFBundleVersion':BUILD,
  'CFBundleDisplayName':NAME,'CFBundleName':NAME,
  'NSSupportsLiveActivities':True,'NSSupportsLiveActivitiesFrequentUpdates':True,'LSApplicationQueriesSchemes':['spotify'],
- 'NSSpeechRecognitionUsageDescription':'Melodia turns speech and lyrics in your audio into live captions, and checks your words in Sing Along.',
+ 'NSSpeechRecognitionUsageDescription':'Melodia turns speech and lyrics in your audio into live captions, checks your words in Sing Along, and hears the questions you ask an episode.',
  'NSAppleMusicUsageDescription':'Melodia scans the songs saved on your iPhone so it can play and transcribe them.',
- 'NSMicrophoneUsageDescription':'Melodia uses the microphone to record voice notes and to hear you in Sing Along.',
+ 'NSMicrophoneUsageDescription':'Melodia uses the microphone to record voice notes, to hear you in Sing Along, and to hear your questions in Ask this episode.',
  'UIBackgroundModes':['audio'],'UIFileSharingEnabled':True,'LSSupportsOpeningDocumentsInPlace':True,
  'CFBundleURLTypes':[{'CFBundleURLName':'com.johnsaad.audioscribe','CFBundleURLSchemes':['audioscribe','melodia']}],
  # Loose PNG icons (no asset catalog compiler on Linux); no CFBundleIconName so iOS uses these files.

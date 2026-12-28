@@ -38,6 +38,12 @@ enum FreeMusic {
         return t
     }
 
+    static func isFreeLicence(_ name: String?, _ url: String?) -> Bool {
+        let u = (url ?? "").lowercased(), n = (name ?? "").lowercased()
+        return u.contains("creativecommons.org") || n.contains("public domain") || n.hasPrefix("cc ") || n.hasPrefix("cc0")
+            || n.contains("creative commons") || n.contains("attribution")
+    }
+
     static func licenseName(_ url: String?) -> String? {
         guard let u = url?.lowercased(), !u.isEmpty else { return nil }
         if u.contains("publicdomain/zero") { return "CC0 (public domain dedication)" }
@@ -51,9 +57,13 @@ enum FreeMusic {
     struct ArchiveItem: Identifiable, Hashable { let id: String; let title: String; let creator: String; let licenseURL: String? }
 
     static func archiveSearch(_ q: String, popular: Bool = false) async -> [ArchiveItem] {
-        let query = "(\(q)) AND mediatype:audio AND (collection:opensource_audio OR collection:netlabels OR collection:78rpm OR collection:etree OR collection:audio_music)"
+        await archiveQuery("(\(q)) AND mediatype:audio AND (collection:opensource_audio OR collection:netlabels OR collection:78rpm OR collection:etree OR collection:audio_music)", popular: popular)
+    }
+
+    /// A full advancedsearch query (any collection), most downloaded first when `popular`; junk and hidden content dropped.
+    static func archiveQuery(_ query: String, popular: Bool = true) async -> [ArchiveItem] {
         var c = URLComponents(string: "https://archive.org/advancedsearch.php")!
-        c.queryItems = [URLQueryItem(name: "q", value: query)] + ["identifier", "title", "creator", "licenseurl"].map { URLQueryItem(name: "fl[]", value: $0) }
+        c.queryItems = [URLQueryItem(name: "q", value: query)] + ["identifier", "title", "creator", "licenseurl", "subject"].map { URLQueryItem(name: "fl[]", value: $0) }
             + [URLQueryItem(name: "rows", value: "40"), URLQueryItem(name: "output", value: "json")]
             + (popular ? [URLQueryItem(name: "sort[]", value: "downloads desc")] : [])
         guard let u = c.url, let d = await get(u), let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
@@ -61,7 +71,11 @@ enum FreeMusic {
         func str(_ v: Any?) -> String { (v as? String) ?? ((v as? [String])?.joined(separator: ", ")) ?? "" }
         return docs.compactMap { doc in
             guard let id = doc["identifier"] as? String else { return nil }
-            return ArchiveItem(id: id, title: str(doc["title"]).isEmpty ? id : str(doc["title"]), creator: str(doc["creator"]), licenseURL: doc["licenseurl"] as? String)
+            let title = str(doc["title"]).isEmpty ? id : str(doc["title"])
+            if ContentFilter.hides(title, str(doc["creator"]), str(doc["subject"])) { return nil }
+            let low = title.lowercased()
+            if title.count < 3 || ["test", "untitled", "new recording", "asdf"].contains(where: { low == $0 || low.hasPrefix($0 + " ") }) { return nil }
+            return ArchiveItem(id: id, title: title, creator: str(doc["creator"]), licenseURL: doc["licenseurl"] as? String)
         }
     }
 
@@ -104,6 +118,7 @@ enum FreeMusic {
             let f = files.first { (($0["file_format_info"] as? [String: Any])?["default-ext"] as? String) == "mp3" } ?? files.first
             guard let url = f?["download_url"] as? String, url.lowercased().hasSuffix(".mp3") || url.lowercased().contains(".mp3") else { return nil }
             let artist = (up["user_real_name"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? (up["user_name"] as? String ?? "")
+            if ContentFilter.hides(up["upload_name"] as? String, artist, up["upload_tags"] as? String) { return nil }
             return track(id: "\(up["upload_id"] ?? url)", title: up["upload_name"] as? String ?? "Untitled", artist: artist, album: "ccMixter",
                          url: url, license: up["license_name"] as? String, licenseURL: up["license_url"] as? String,
                          attribution: "\(up["upload_name"] as? String ?? "") by \(artist) (ccMixter)", source: .ccmixter,
@@ -147,6 +162,7 @@ enum FreeMusic {
               let books = obj["books"] as? [[String: Any]] else { return [] }
         return books.compactMap { b in
             guard let id = b["id"] as? String ?? (b["id"] as? Int).map(String.init), let rss = b["url_rss"] as? String else { return nil }
+            if ContentFilter.hides(b["title"] as? String) { return nil }
             let authors = (b["authors"] as? [[String: Any]] ?? []).map { "\($0["first_name"] as? String ?? "") \($0["last_name"] as? String ?? "")".trimmingCharacters(in: .whitespaces) }
             var art: String?
             if let z = b["url_zip_file"] as? String, let r = z.range(of: "archive.org/compress/") {
@@ -182,7 +198,8 @@ final class FreeDownloads: ObservableObject {
     @Published var message: String?
     private var tasks: [String: Task<Void, Never>] = [:]
 
-    static func canSave(_ t: Track) -> Bool { t.rootKey == "stream" }
+    /// Saving offline is offered only for public-domain and Creative Commons items; anything else streams only.
+    static func canSave(_ t: Track) -> Bool { t.rootKey == "stream" && FreeMusic.isFreeLicence(t.info?.license, t.info?.licenseURL) }
     var working: Set<String> { Set(jobs.filter { !$0.value.done && $0.value.error == nil }.keys) }
     func isActive(_ id: String) -> Bool { if let j = jobs[id] { return !j.done && j.error == nil } else { return false } }
 
@@ -386,7 +403,7 @@ struct FreeMusicView: View {
     var chips: [(String, String)] {
         switch source {
         case .radio: return [("Arabic", "lang:arabic"), ("Christian", "tag:christian"), ("Coptic", "name:coptic"), ("Worship", "tag:worship"),
-                             ("Egypt", "cc:EG"), ("Quran", "tag:quran"), ("Jazz", "tag:jazz"), ("Classical", "tag:classical"), ("News", "tag:news")]
+                             ("Egypt", "cc:EG")] + (ContentFilter.showIslamic ? [("Quran", "tag:quran")] : []) + [("Jazz", "tag:jazz"), ("Classical", "tag:classical"), ("News", "tag:news")]
         case .ccmixter: return [("Chill", "tags:chill"), ("Instrumental", "tags:instrumental"), ("Piano", "tags:piano"), ("Ambient", "tags:ambient"), ("Hip hop", "tags:hip_hop")]
         case .archive: return [("Jazz 78s", "jazz"), ("Hymns", "hymn"), ("Classical", "classical"), ("Grateful Dead", "grateful dead"), ("Arabic", "arabic")]
         case .librivox: return [("Bible", "bible"), ("Alice", "alice"), ("Sherlock", "sherlock"), ("Pilgrim", "pilgrim")]

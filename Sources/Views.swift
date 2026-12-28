@@ -134,8 +134,22 @@ struct LibraryView: View {
     @State private var linkText = ""
     @ObservedObject private var linker = LinkDownloader.shared
 
+    @AppStorage("libraryTab") private var libTab = 0
+
     var body: some View {
         NavigationStack {
+            VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Picker("Library", selection: $libTab) { Text("Songs").tag(0); Text("Downloads").tag(1); Text("Audiobooks").tag(2) }
+                    .pickerStyle(.segmented)
+                OfflineQuickToggle()
+            }
+            .padding(.horizontal).padding(.bottom, 6)
+            if libTab == 1 {
+                DownloadsList()
+            } else if libTab == 2 {
+                AudiobooksView()
+            } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     if library.tracks.isEmpty && !library.isScanning { EmptyLibrary() }
@@ -143,6 +157,7 @@ struct LibraryView: View {
                     if !library.tracks.isEmpty {
                         HomeHeader()
                         LibraryLinks()
+                        DownloadsShelf(tab: $libTab)
 
                         SmartPlaylistsShelf()
 
@@ -162,6 +177,8 @@ struct LibraryView: View {
                     }
                     Color.clear.frame(height: 80)
                 }
+            }
+            }
             }
             .navigationTitle("Library")
             .refreshable { await library.scan() }
@@ -448,6 +465,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                OfflineSettingsSection()
                 Group {
                 Section {
                     Toggle(isOn: $autoTranscribe) { Label("Transcribe Automatically", systemImage: "waveform.badge.mic") }

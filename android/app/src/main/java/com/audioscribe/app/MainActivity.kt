@@ -73,7 +73,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, true)
-        Prefs.init(this); Dirs.app = applicationContext; Library.init(); History.load()
+        Prefs.init(this); Offline.init(); Dirs.app = applicationContext; Library.init(); History.load()
+        installImageLoader(applicationContext)
         setContent { MaterialTheme(colorScheme = scheme) { AppRoot() } }
         handleVoice(intent)
         Updater.check(this)   // at most once a day; silent when offline
@@ -118,9 +119,12 @@ fun AppRoot() {
     }
     DisposableEffect(Unit) {
         UiBus.deleteLauncher = { sender, t -> pendingDelete = t; deleter.launch(androidx.activity.result.IntentSenderRequest.Builder(sender).build()) }
-        onDispose { UiBus.deleteLauncher = null }
+        UiBus.goLibrary = { tab = Tab.Library }
+        onDispose { UiBus.deleteLauncher = null; UiBus.goLibrary = null }
     }
     val current by Playback.current.collectAsState()
+    val offline by Offline.state.collectAsState()
+    val asking by AskUi.open.collectAsState()
 
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         LaunchedEffectHelper.rescan(ctx)
@@ -172,7 +176,8 @@ fun AppRoot() {
                     album != null && tab == Tab.Library -> AlbumScreen(album!!, onBack = { album = null })
                     recentOpen && tab == Tab.Library -> RecentScreen(onBack = { recentOpen = false })
                     favOpen && tab == Tab.Library -> FavoritesScreen(onBack = { favOpen = false })
-                    tab == Tab.Library -> HomeScreen(onAlbum = { album = it }, onRecent = { recentOpen = true }, onFavorites = { favOpen = true })
+                    tab == Tab.Library -> LibrarySegments(onAlbum = { album = it }, onRecent = { recentOpen = true }, onFavorites = { favOpen = true })
+                    offline && (tab == Tab.Free || tab == Tab.Radio || tab == Tab.Online) -> OfflineBanner()
                     tab == Tab.Free -> FreeMusicScreen()
                     tab == Tab.Radio -> RadioScreen()
                     tab == Tab.Search -> SearchScreen()
@@ -185,6 +190,10 @@ fun AppRoot() {
             NowPlayingScreen(onClose = { playerOpen = false }, onSound = { soundOpen = true })
         }
         UpdateDialog()
+        LowBatteryOfflinePrompt()
+        AnimatedVisibility(asking != null, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
+            asking?.let { a -> AskScreen(a, onClose = { AskUi.open.value = null }) }
+        }
         AnimatedVisibility(soundOpen, enter = slideInVertically { it }, exit = slideOutVertically { it }) {
             SoundScreen(onClose = { soundOpen = false })
         }

@@ -68,9 +68,21 @@ object Util {
     }
 }
 
+/**
+ * Offline mode (battery saver), same as the iPhone: no network calls at all. Every request in the app goes through
+ * [Http], the downloader, the updater or Coil, and each of them refuses while this is on. Remembered in Prefs.
+ */
+object Offline {
+    val state = kotlinx.coroutines.flow.MutableStateFlow(false)
+    @Volatile var on = false; private set
+    fun init() { on = Prefs.getBool("offline_mode", false); state.value = on }
+    fun set(v: Boolean) { on = v; state.value = v; Prefs.putBool("offline_mode", v) }
+    class Blocked : java.io.IOException("Offline mode is on")
+}
+
 object Http {
     val UA = "Melodia/${BuildConfig.VERSION_NAME} (personal Android app; https://github.com/drjohnasaad/Melodia)"
-    fun get(url: String, timeout: Int = 12000): String? = try {
+    fun get(url: String, timeout: Int = 12000): String? = if (Offline.on) null else try {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = timeout; c.readTimeout = timeout
         c.instanceFollowRedirects = true
@@ -78,7 +90,7 @@ object Http {
         if (c.responseCode in 200..299) c.inputStream.use { it.readBytes().toString(Charsets.UTF_8) } else null
     } catch (e: Exception) { null }
 
-    fun bytes(url: String, timeout: Int = 15000): ByteArray? = try {
+    fun bytes(url: String, timeout: Int = 15000): ByteArray? = if (Offline.on) null else try {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = timeout; c.readTimeout = timeout
         c.setRequestProperty("User-Agent", UA)
@@ -137,4 +149,15 @@ object Dirs {
         if (!dir.exists() && old.isDirectory) old.renameTo(dir)
         return dir.apply { mkdirs() }
     }
+}
+
+/** Coil loads covers through OkHttp; this refuses network fetches in Offline mode (disk-cached covers still show). */
+fun installImageLoader(ctx: Context) {
+    coil.Coil.setImageLoader(
+        coil.ImageLoader.Builder(ctx).okHttpClient {
+            okhttp3.OkHttpClient.Builder().addInterceptor { chain ->
+                if (Offline.on) throw Offline.Blocked() else chain.proceed(chain.request())
+            }.build()
+        }.build()
+    )
 }
