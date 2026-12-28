@@ -34,6 +34,11 @@ targets:
         MARKETING_VERSION: "3.0.5"
         CURRENT_PROJECT_VERSION: "20"
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_NSExtension_NSExtensionPointIdentifier: com.apple.widgetkit-extension
         INFOPLIST_KEY_CFBundleDisplayName: Melodia
         CODE_SIGNING_ALLOWED: NO
+    info:
+      path: Widget/Info.plist
+      properties:
+        CFBundleDisplayName: Melodia
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
