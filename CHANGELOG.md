@@ -2,6 +2,10 @@
 
 All versions were released between 26 and 27 December 2026. Versions before 3.0 were named AudioScribe. Builds were cross-compiled on Linux and are largely untested on devices. The Android app has its own changelog in [android/CHANGELOG.md](android/CHANGELOG.md).
 
+## 3.0.6 (build 21) — Dec 28, 2026
+- Podcasts: tap an episode to stream it right away (the rest of the show follows as the queue). Before, rows only offered Download and Ask.
+- Fix: the widget's Info.plist lost its NSExtension key in the Xcode build, so iOS refused to install 3.0.5's first upload.
+
 ## 3.0.5 (build 20) (Dec 28, 2026)
 - **Built with Xcode 26 on GitHub Actions** (macOS runner) instead of the Linux cross-compile, so *Ask this episode* and *Talk mode* can use Apple's on-device Foundation Model on Apple Intelligence iPhones (iOS 26+, iPhone 15 Pro or newer). Other iPhones keep the transcript-search fallback.
 - The HTDemucs vocal separation model (AI karaoke) is still bundled: CI takes it from the v3.0.4 release IPA (cached, not in git) and copies the .mlpackage into the app, compiled on the phone on first use as before.

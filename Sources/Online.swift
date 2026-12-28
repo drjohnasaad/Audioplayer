@@ -406,17 +406,46 @@ struct EpisodesView: View {
     @State private var loading = true
     @State private var asking: Episode?
     @ObservedObject private var dl = Downloads.shared
+    @ObservedObject private var player = Player.shared
+
+    static func streamID(_ ep: Episode) -> String { "stream-podcast-" + ep.id }
+
+    /// Tap an episode to stream it right away (the rest of the list follows as the queue).
+    private func playEpisode(_ ep: Episode) {
+        let art = show.artworkUrl600
+        let tracks: [Track] = episodes.map { e in
+            var t = Track(id: Self.streamID(e), source: .files, title: e.title, artist: show.artistName ?? show.collectionName,
+                          album: show.collectionName, genre: "Podcast", duration: 0, location: e.audioURL.absoluteString,
+                          rootKey: "stream", persistentID: nil, addedAt: Date())
+            t.theme = "Talks & Podcasts"
+            var i = SongInfo(); i.artworkURL = art; i.sourceName = show.collectionName; i.onlineChecked = true
+            t.info = i
+            t.transcriptState = .done
+            return t
+        }
+        guard let i = episodes.firstIndex(of: ep) else { return }
+        player.playStream(tracks, startAt: i)
+    }
 
     var body: some View {
         List {
             if loading { ProgressView() }
             ForEach(episodes) { ep in
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ep.title).lineLimit(2)
-                        Text(ep.date).font(.caption).foregroundStyle(.secondary)
+                    Button { playEpisode(ep) } label: {
+                        HStack(spacing: 10) {
+                            Image(systemName: player.current?.id == Self.streamID(ep) && player.isPlaying ? "speaker.wave.2.fill" : "play.circle.fill")
+                                .font(.title2).foregroundStyle(.white)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(ep.title).lineLimit(2)
+                                Text(ep.date).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 0)
+                        }
+                        .contentShape(Rectangle())
                     }
-                    Spacer()
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Play \(ep.title)")
                     Button { asking = ep } label: { Image(systemName: "bubble.left.and.text.bubble.right").font(.title3) }
                         .buttonStyle(.borderless).accessibilityLabel("Ask this episode")
                     if dl.done.contains(ep.id) {
