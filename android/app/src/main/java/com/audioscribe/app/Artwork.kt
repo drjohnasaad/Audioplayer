@@ -28,8 +28,12 @@ object Artwork {
         val f = File(Dirs.art, "${t.key}.jpg")
         if (f.exists() && f.length() > 0) { mem[t.key] = f; return@withContext f }
         gate.withPermit {
-            val bytes = embedded(ctx, t) ?: t.artUrl?.let { Http.bytes(it) } ?: itunes(t) ?: deezer(t)
-            if (bytes != null && bytes.size > 500) {
+            // Free Music and radio use the catalog's own cover (archive.org item image, LibriVox cover, station logo).
+            // A name search could pick a stranger's album, so they get the placeholder when the catalog has none.
+            val catalog = t.id.startsWith("fm:") || t.isLive
+            val own = embedded(ctx, t) ?: t.artUrl?.let { readArt(it) }?.takeIf { decodable(it) }
+            val bytes = own ?: if (catalog) null else (itunes(t) ?: deezer(t))
+            if (bytes != null && bytes.size > 300) {
                 f.writeBytes(bytes); mem[t.key] = f; return@withPermit f
             }
             val g = File(Dirs.art, "gen_${t.key}.png")
@@ -37,6 +41,27 @@ object Artwork {
             mem[t.key] = g
             g
         }
+    }
+
+    /** Keeps a downloaded Free Music track's cover with the file (Melodia/.covers), so the library shows it offline. */
+    suspend fun saveCover(ctx: Context, t: Track, audio: File): String? = withContext(Dispatchers.IO) {
+        try {
+            val src = get(ctx, t)   // catalog cover, or the placeholder
+            val dir = File(audio.parentFile, ".covers").apply { mkdirs() }
+            val out = File(dir, audio.nameWithoutExtension + "." + src.extension)
+            src.copyTo(out, overwrite = true)
+            Uri.fromFile(out).toString()
+        } catch (_: Exception) { null }
+    }
+
+    private fun readArt(url: String): ByteArray? =
+        if (url.startsWith("file:")) try { File(Uri.parse(url).path ?: "").readBytes() } catch (_: Exception) { null } else Http.bytes(url)
+
+    /** True when Android can draw it (rejects SVG favicons and HTML error pages). */
+    private fun decodable(b: ByteArray): Boolean {
+        val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(b, 0, b.size, o)
+        return o.outWidth >= 16 && o.outHeight >= 16
     }
 
     private fun embedded(ctx: Context, t: Track): ByteArray? {
@@ -101,8 +126,14 @@ object Artwork {
         p.shader = null
         p.color = Color.argb(215, 255, 255, 255)
         p.textAlign = Paint.Align.CENTER
-        p.textSize = 230f
-        c.drawText("♪", size / 2f, size * 0.55f, p)
+        if (t.isLive) {   // radio placeholder: the station's initials, like the gallery tiles
+            p.textSize = 210f; p.typeface = Typeface.DEFAULT_BOLD
+            c.drawText(initials(t.title), size / 2f, size * 0.55f, p)
+            p.typeface = Typeface.DEFAULT
+        } else {
+            p.textSize = 230f
+            c.drawText("♪", size / 2f, size * 0.55f, p)
+        }
         p.textSize = 40f; p.typeface = Typeface.DEFAULT_BOLD
         val title = if (t.title.length > 24) t.title.take(23) + "…" else t.title
         c.drawText(title, size / 2f, size * 0.80f, p)

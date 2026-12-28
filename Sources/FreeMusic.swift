@@ -50,11 +50,12 @@ enum FreeMusic {
     // MARK: Internet Archive
     struct ArchiveItem: Identifiable, Hashable { let id: String; let title: String; let creator: String; let licenseURL: String? }
 
-    static func archiveSearch(_ q: String) async -> [ArchiveItem] {
+    static func archiveSearch(_ q: String, popular: Bool = false) async -> [ArchiveItem] {
         let query = "(\(q)) AND mediatype:audio AND (collection:opensource_audio OR collection:netlabels OR collection:78rpm OR collection:etree OR collection:audio_music)"
         var c = URLComponents(string: "https://archive.org/advancedsearch.php")!
         c.queryItems = [URLQueryItem(name: "q", value: query)] + ["identifier", "title", "creator", "licenseurl"].map { URLQueryItem(name: "fl[]", value: $0) }
             + [URLQueryItem(name: "rows", value: "40"), URLQueryItem(name: "output", value: "json")]
+            + (popular ? [URLQueryItem(name: "sort[]", value: "downloads desc")] : [])
         guard let u = c.url, let d = await get(u), let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
               let docs = (obj["response"] as? [String: Any])?["docs"] as? [[String: Any]] else { return [] }
         func str(_ v: Any?) -> String { (v as? String) ?? ((v as? [String])?.joined(separator: ", ")) ?? "" }
@@ -175,43 +176,119 @@ enum FreeMusic {
 @MainActor
 final class FreeDownloads: ObservableObject {
     static let shared = FreeDownloads()
-    @Published private(set) var working = Set<String>()
+    /// Per track: progress 0...1 (or -1 when the server sends no size), bytes so far, done / error.
+    struct Job { var progress: Double = -1; var bytes: Int64 = 0; var done = false; var error: String? }
+    @Published private(set) var jobs: [String: Job] = [:]
     @Published var message: String?
+    private var tasks: [String: Task<Void, Never>] = [:]
 
     static func canSave(_ t: Track) -> Bool { t.rootKey == "stream" }
+    var working: Set<String> { Set(jobs.filter { !$0.value.done && $0.value.error == nil }.keys) }
+    func isActive(_ id: String) -> Bool { if let j = jobs[id] { return !j.done && j.error == nil } else { return false } }
+
+    /// Tap again while downloading = cancel.
+    func cancel(_ id: String) { tasks[id]?.cancel(); tasks[id] = nil; jobs[id] = nil }
 
     func save(_ t: Track) {
-        guard Self.canSave(t), !working.contains(t.id), let url = URL(string: t.location) else { return }
-        working.insert(t.id)
-        Task {
-            defer { working.remove(t.id) }
-            let src = t.info?.sourceName ?? "Free Music"
-            let dir = Library.documentsURL.appendingPathComponent("Free Music").appendingPathComponent(src.replacingOccurrences(of: "/", with: "-"))
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            let ext = url.pathExtension.isEmpty ? "mp3" : url.pathExtension
-            let safe = "\(t.artist.isEmpty ? "" : t.artist + " - ")\(t.title)".replacingOccurrences(of: "[/\\\\:?*\"<>|]", with: "-", options: .regularExpression).prefix(120)
-            let dest = dir.appendingPathComponent(String(safe) + "." + ext)
+        guard Self.canSave(t), !isActive(t.id), let url = URL(string: t.location) else { return }
+        jobs[t.id] = Job()
+        tasks[t.id] = Task { [weak self] in await self?.run(t, url) }
+    }
+
+    private func run(_ t: Track, _ url: URL) async {
+        let src = t.info?.sourceName ?? "Free Music"
+        let dir = Library.documentsURL.appendingPathComponent("Free Music").appendingPathComponent(src.replacingOccurrences(of: "/", with: "-"))
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let ext = url.pathExtension.isEmpty ? "mp3" : url.pathExtension
+        let safe = "\(t.artist.isEmpty ? "" : t.artist + " - ")\(t.title)".replacingOccurrences(of: "[/\\\\:?*\"<>|]", with: "-", options: .regularExpression).prefix(120)
+        let dest = dir.appendingPathComponent(String(safe) + "." + ext)
+        let part = dest.appendingPathExtension("part")
+        do {
             var req = URLRequest(url: url); req.setValue(FreeMusic.ua, forHTTPHeaderField: "User-Agent")
-            guard let (tmp, resp) = try? await URLSession.shared.download(for: req), (resp as? HTTPURLResponse)?.statusCode ?? 200 < 400 else {
-                message = "Couldn't download “\(t.title)”."; return
-            }
-            try? FileManager.default.removeItem(at: dest)
-            guard (try? FileManager.default.moveItem(at: tmp, to: dest)) != nil else { message = "Couldn't save “\(t.title)”."; return }
-            await Library.shared.scan()
-            if let saved = Library.shared.tracks.first(where: { $0.source == .files && $0.rootKey == nil && $0.location.hasSuffix("/" + dest.lastPathComponent) }) {
-                var info = saved.info ?? SongInfo()
-                info.license = t.info?.license; info.licenseURL = t.info?.licenseURL; info.attribution = t.info?.attribution
-                info.sourceName = t.info?.sourceName; info.sourcePage = t.info?.sourcePage; info.artworkURL = t.info?.artworkURL
-                let fixed = info
-                Library.shared.update(saved.id) { x in
-                    x.info = fixed
-                    if x.artist.isEmpty { x.artist = t.artist }
-                    if t.info?.sourceName == "LibriVox" { x.theme = "Learning"; x.album = t.album }
+            let (bytes, resp) = try await URLSession.shared.bytes(for: req)
+            if let code = (resp as? HTTPURLResponse)?.statusCode, code >= 400 { throw NSError(domain: "Melodia", code: code, userInfo: [NSLocalizedDescriptionKey: "The server answered \(code)."]) }
+            let total = resp.expectedContentLength   // -1 when there is no Content-Length
+            FileManager.default.createFile(atPath: part.path, contents: nil)
+            let fh = try FileHandle(forWritingTo: part)
+            defer { try? fh.close() }
+            var buf = Data(); buf.reserveCapacity(256 * 1024)
+            var got: Int64 = 0, lastUI: Int64 = 0
+            for try await b in bytes {
+                buf.append(b)
+                if buf.count >= 256 * 1024 {
+                    try Task.checkCancellation()
+                    fh.write(buf); got += Int64(buf.count); buf.removeAll(keepingCapacity: true)
+                    if got - lastUI > 200_000 { lastUI = got; jobs[t.id] = Job(progress: total > 0 ? Double(got) / Double(total) : -1, bytes: got) }
                 }
-                Library.shared.save()
             }
-            message = "Saved “\(t.title)” to your library (Files › Melodia › Free Music)."
+            try Task.checkCancellation()
+            fh.write(buf); got += Int64(buf.count)
+            try? fh.close()
+            guard got > 1024 else { throw NSError(domain: "Melodia", code: 1, userInfo: [NSLocalizedDescriptionKey: "The file was empty."]) }
+            try? FileManager.default.removeItem(at: dest)
+            try FileManager.default.moveItem(at: part, to: dest)
+        } catch is CancellationError {
+            try? FileManager.default.removeItem(at: part); jobs[t.id] = nil; return
+        } catch {
+            try? FileManager.default.removeItem(at: part)
+            if Task.isCancelled { jobs[t.id] = nil; return }
+            jobs[t.id] = Job(error: (error as NSError).localizedDescription); return
         }
+        // the catalog cover becomes the saved song's artwork
+        let cover = await RemoteArt.shared.data(t.info?.artworkURL)
+        await Library.shared.scan()
+        if let saved = Library.shared.tracks.first(where: { $0.source == .files && $0.rootKey == nil && $0.location.hasSuffix("/" + dest.lastPathComponent) }) {
+            var info = saved.info ?? SongInfo()
+            info.license = t.info?.license; info.licenseURL = t.info?.licenseURL; info.attribution = t.info?.attribution
+            info.sourceName = t.info?.sourceName; info.sourcePage = t.info?.sourcePage; info.artworkURL = t.info?.artworkURL
+            let fixed = info
+            Library.shared.update(saved.id) { x in
+                x.info = fixed
+                if x.artist.isEmpty { x.artist = t.artist }
+                if t.info?.sourceName == "LibriVox" { x.theme = "Learning"; x.album = t.album }
+            }
+            if let cover { Artwork.shared.setCatalog(cover, id: saved.id) }
+            Library.shared.save()
+        }
+        jobs[t.id] = Job(progress: 1, done: true)
+        tasks[t.id] = nil
+    }
+}
+
+/// Download control for a stream row: arrow, then a ring filling with "42%" (tap to cancel), a checkmark when saved,
+/// or Retry on failure. Without a size it spins and shows MB so far. Lives in FreeDownloads, so it survives leaving the screen.
+struct DownloadButton: View {
+    let track: Track
+    @ObservedObject private var downloads = FreeDownloads.shared
+    var body: some View {
+        let j = downloads.jobs[track.id]
+        Group {
+            if let j, j.done {
+                Image(systemName: "checkmark.circle.fill").font(.title3).accessibilityLabel("Saved to library")
+            } else if let j, let e = j.error {
+                Button { downloads.save(track) } label: { Label("Retry", systemImage: "exclamationmark.arrow.circlepath").font(.caption.weight(.semibold)) }
+                    .buttonStyle(.borderless).accessibilityHint(e)
+            } else if let j {
+                Button { downloads.cancel(track.id) } label: {
+                    ZStack {
+                        Circle().stroke(Color.white.opacity(0.2), lineWidth: 2.5)
+                        if j.progress >= 0 {
+                            Circle().trim(from: 0, to: j.progress).stroke(Color.white, style: StrokeStyle(lineWidth: 2.5, lineCap: .round)).rotationEffect(.degrees(-90))
+                            Text("\(Int(j.progress * 100))%").font(.system(size: 9, weight: .semibold)).monospacedDigit()
+                        } else {
+                            ProgressView().scaleEffect(0.7)
+                            Text(String(format: "%.1f MB", Double(j.bytes) / 1_048_576)).font(.system(size: 7)).offset(y: 13)
+                        }
+                    }
+                    .frame(width: 34, height: 34)
+                }
+                .buttonStyle(.borderless).accessibilityLabel("Downloading, tap to cancel")
+            } else {
+                Button { downloads.save(track) } label: { Image(systemName: "arrow.down.circle").font(.title3) }.buttonStyle(.borderless)
+                    .accessibilityLabel("Save to library")
+            }
+        }
+        .foregroundStyle(.white)
     }
 }
 
@@ -350,7 +427,7 @@ struct StreamRow: View {
     @ObservedObject private var downloads = FreeDownloads.shared
     var body: some View {
         HStack(spacing: 12) {
-            StreamArt(url: track.info?.artworkURL, live: track.rootKey == "stream-live")
+            StreamArt(url: track.info?.artworkURL, live: track.rootKey == "stream-live", name: track.title)
             VStack(alignment: .leading, spacing: 2) {
                 Text(track.title).lineLimit(2).fontWeight(player.current?.id == track.id ? .bold : .regular)
                 Text(track.artist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -360,10 +437,7 @@ struct StreamRow: View {
             }
             Spacer()
             if track.duration > 0 { Text(fmtTime(track.duration)).font(.caption.monospacedDigit()).foregroundStyle(.secondary) }
-            if FreeDownloads.canSave(track) {
-                if downloads.working.contains(track.id) { ProgressView() }
-                else { Button { downloads.save(track) } label: { Image(systemName: "arrow.down.circle") }.buttonStyle(.borderless) }
-            }
+            if FreeDownloads.canSave(track) { DownloadButton(track: track) }
         }
         .contentShape(Rectangle())
         .onTapGesture(perform: play)
@@ -379,16 +453,9 @@ struct StreamRow: View {
 struct StreamArt: View {
     let url: String?
     var live = false
+    var name = ""
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 6).fill(Theme.card)
-            Image(systemName: live ? "dot.radiowaves.left.and.right" : "music.note").foregroundStyle(.secondary)
-            if let s = url, let u = URL(string: s) {
-                AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
-            }
-        }
-        .frame(width: 48, height: 48)
-        .clipShape(RoundedRectangle(cornerRadius: 6))
+        RemoteArtView(url: url, name: name, size: 48, corner: 6, logo: live)
     }
 }
 

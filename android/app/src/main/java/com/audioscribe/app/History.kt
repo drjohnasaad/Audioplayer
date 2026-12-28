@@ -28,7 +28,8 @@ object History {
             }
             j.optJSONObject("last")?.let { o ->
                 lastTrack = Track(o.getString("id"), o.getString("uri"), o.optString("title"), o.optString("artist"), o.optString("album"),
-                    o.optLong("dur"), o.optBoolean("local", true), o.optString("art").ifBlank { null }, o.optString("path"))
+                    o.optLong("dur"), o.optBoolean("local", true), o.optString("art").ifBlank { null }, o.optString("path"),
+                    mime = o.optString("mime").ifBlank { null })
             }
         } catch (_: Exception) { }
     }
@@ -40,7 +41,7 @@ object History {
             val j = JSONObject().put("entries", e)
             lastTrack?.let { t ->
                 j.put("last", JSONObject().put("id", t.id).put("uri", t.uri).put("title", t.title).put("artist", t.artist)
-                    .put("album", t.album).put("dur", t.durationMs).put("local", t.isLocal).put("art", t.artUrl ?: "").put("path", t.path))
+                    .put("album", t.album).put("dur", t.durationMs).put("local", t.isLocal).put("art", t.artUrl ?: "").put("path", t.path).put("mime", t.mime ?: ""))
             }
             val tmp = File(file.path + ".tmp"); tmp.writeText(j.toString()); tmp.renameTo(file)
         } catch (_: Exception) { }
@@ -56,6 +57,7 @@ object History {
 
     /** Saves the current position (called every few seconds while playing and on pause/stop). */
     fun savePosition(t: Track, posMs: Long, durMs: Long) {
+        if (t.isLive) { lastTrack = t; return }   // live radio has no position to resume
         val old = _state.value[t.id]
         _state.value = _state.value + (t.id to Entry(posMs, if (durMs > 0) durMs else t.durationMs, old?.lastPlayed ?: System.currentTimeMillis()))
         lastTrack = t
@@ -69,6 +71,7 @@ object History {
 
     /** Where to continue from: only if more than 10 s in and more than 10 s before the end. */
     fun resumePosition(t: Track): Long {
+        if (t.isLive) return 0
         val e = _state.value[t.id] ?: return 0
         val dur = if (e.durMs > 0) e.durMs else t.durationMs
         return if (e.posMs > 10_000 && (dur <= 0 || e.posMs < dur - 10_000)) e.posMs else 0

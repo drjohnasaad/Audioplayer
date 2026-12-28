@@ -2,7 +2,9 @@
 
 # Melodia for Android
 
-> Android 1.2.1 (`Melodia-android.apk`) shows the Melodia name and icon; the package name `com.audioscribe.app` is kept from the first versions so it updates earlier installs in place.
+> **Android 1.3** (`Melodia-android.apk`): Free Music and Radio galleries, Android Auto, in-app updates. The package name `com.audioscribe.app` and the signing key are unchanged, so it installs over 1.1 / 1.2 / 1.2.1 in place.
+>
+> Join the community on Telegram: **[t.me/melodiaplayer](https://t.me/melodiaplayer)** (news, tips, feedback).
 
 A Spotify-style music and podcast player for Android with **karaoke-style, time-synced lyrics** you can tap to seek, on-device **Arabic translation** of lyrics, automatic album art, theme grouping, podcasts, an equalizer and a volume boost. It is the Android port of the iOS app.
 
@@ -10,7 +12,7 @@ This folder is **`Audioplayer/android`** in the repository [`github.com/drjohnas
 
 - Kotlin + Jetpack Compose (Material 3), package `com.audioscribe.app`
 - **Android 8.0 (API 26) or newer**; targets API 34
-- Version 1.2 (versionCode 3)
+- Version 1.3 (versionCode 5)
 - License: [MIT](LICENSE)
 
 > **Status:** the APK was built on a Linux host and has had **little or no testing on real devices**. Expect rough edges.
@@ -28,7 +30,13 @@ _Screenshots coming soon._ (Add images to `docs/screenshots/` and link them here
 | **Themes** | Sorts items into Faith & Worship, Arabic Music, Kids & Family, Talks & Podcasts, Learning, Health & Medicine, Pop & Hits, Rock & Alternative, Hip-Hop & R&B, Chill & Instrumental, Voice Notes, from titles, artists, albums and file paths. |
 | **Player** | Media3 ExoPlayer with background playback, notification and lock-screen controls, shuffle, repeat-one, seek bar; −15 s / +30 s buttons for audio longer than 10 minutes. Background colour follows the cover. |
 | **Synced lyrics (LRCLIB)** | Karaoke-style lyrics with word highlighting and tap-to-seek, from [LRCLIB](https://lrclib.net). Matches Arabic and Latin spellings of names. Cached per song. |
-| **Arabic translation** | Translates lyrics to Arabic on the phone with Google ML Kit (free, offline after a one-time ~30 MB download). MyMemory web service as a fallback. |
+| **Free Music** (1.3) | Spotify-style gallery: shelves of large square covers from free, legal catalogs (Internet Archive, ccMixter, LibriVox; no keys). Search all three, open an album/book/playlist screen with big header art, stream, and save to your library with a progress ring (percent, tap to cancel, checkmark, Retry). The catalog cover is saved as the song's artwork. |
+| **Radio** (1.3) | Radio Browser directory (a server is discovered via `all.api.radio-browser.info`; no hard-coded streams): shelves for Favorites, Featured Egypt, Egypt (Arabic), USA, Quran, News, Coptic/Christian; most played first, broken stations hidden, MP3/AAC/HLS only; genre chips, search, favorites (tap the heart or hold a tile), station logos or a colored initials tile. Plays in the background with notification, lock screen and car controls. |
+| **Android Auto** (1.3) | Media app for the car: Recently played, Favorites, Albums & playlists, Songs, Free Music downloads, Radio favorites and Egypt/USA top stations, with artwork, search and "Hey Google, play … on Melodia". See [Android Auto](#android-auto). |
+| **Car auto-play** (1.3) | Settings › Car: resume last song, favorites, an album or a radio station when Android Auto starts or a Bluetooth device you mark as your car connects. |
+| **Swipe on songs** (1.3) | Swipe right to favorite / unfavorite, left to delete (with Undo; device songs go through Android's own delete confirmation). In Favorites, left only removes the favorite. |
+| **Translation** | Tap **Translate** in the player: English and other lyrics → Arabic, Arabic lyrics → English, on the phone with Google ML Kit (free, works offline after a one-time ~30 MB download over any connection). MyMemory web service as a fallback. A Franco-Arabic line (7abibi) under Arabic lyrics, on by default. |
+| **Updates** (1.3) | Checks GitHub once a day (and Settings › Check for updates); downloads the new APK with a percentage and opens Android's installer. |
 | **Favorites, Recently played, Resume** | Heart songs, browse history, continue where you stopped; the last song is restored (paused) on launch. |
 | **Artwork** | Embedded art → iTunes → Deezer (strict match) → a generated cover. A faint singer photo (Deezer) behind the lyrics. |
 | **Sound** | Device equalizer (presets + bands), bass boost, 3D surround (virtualizer), volume boost up to +12 dB. |
@@ -58,6 +66,19 @@ The APK contains native code for **arm64-v8a and armeabi-v7a only** (phones). It
 | **Notifications** (Android 13+) | Show the playback notification with controls. Asked at first launch. |
 | **Microphone** (`RECORD_AUDIO`) | **Only for the live sound wave** in the player: Android's `Visualizer` API requires it. Melodia never records. Asked once when you first open the player; you can deny it or turn the wave off in Settings. |
 | Internet, foreground service (media playback), wake lock, modify audio settings | Lyrics/artwork/podcasts, background playback, and audio effects. Granted automatically. |
+| **Install unknown apps** (`REQUEST_INSTALL_PACKAGES`) | Only for in-app updates: Android asks once before Melodia can open the installer for a downloaded update. |
+| **Nearby devices** (`BLUETOOTH_CONNECT`, Android 12+) | Only for car auto-play: list paired Bluetooth devices so you can mark your car. Asked only when you tap *Show paired devices*. |
+
+## Android Auto
+
+Melodia is a standard Android Auto media app (Media3 `MediaLibraryService`). Because it is installed from GitHub and not the Play Store, Android Auto hides it until you allow unknown sources once:
+
+1. On the phone open Android Auto settings (Settings › Connected devices › Android Auto, or the Android Auto app).
+2. Scroll down and tap **Version** about 10 times, then confirm, to turn on developer settings.
+3. Tap **⋮** (top right) › **Developer settings** › turn on **Unknown sources**.
+4. Back in Android Auto settings › **Customize launcher**, make sure Melodia is ticked.
+
+The same steps are in the app under Settings › Car. Android Auto support has not been tested in a car or on the Desktop Head Unit.
 
 ## Requirements
 

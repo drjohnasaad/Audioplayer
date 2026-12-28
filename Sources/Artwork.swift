@@ -114,7 +114,7 @@ final class Artwork: ObservableObject {
     /// Looks up everything without a trusted cover: no art, v1 art (could be unrelated), or a drawn cover.
     func fillMissing() {
         for t in Library.shared.tracks {
-            let trusted = ["embedded", "itunes", "deezer"].contains(t.artworkSource ?? "")
+            let trusted = ["embedded", "itunes", "deezer", "catalog"].contains(t.artworkSource ?? "")
             if trusted && image(for: t) != nil { continue }
             if t.artworkSource == "related" { continue }
             if t.artworkSource == "generated" && (t.artworkTries ?? 0) >= 4 && image(for: t) != nil { continue }
@@ -154,6 +154,8 @@ final class Artwork: ObservableObject {
 
     /// Cover that came inside a shared .melodia package.
     func setImported(_ data: Data, id: String) { _ = store(data, id: id, source: "embedded") }
+    /// Cover from a Free Music catalog, saved with a download (kept; never replaced by a name search).
+    @discardableResult func setCatalog(_ data: Data, id: String) -> Bool { store(data, id: id, source: "catalog") }
 
     private func store(_ data: Data, id: String, source: String) -> Bool {
         guard let img = UIImage(data: data), img.size.width >= 60,
@@ -171,6 +173,7 @@ final class Artwork: ObservableObject {
 
     private func fetch(_ id: String, force: Bool) async {
         guard let track = Library.shared.track(id) else { return }
+        if track.artworkSource == "catalog" && !force && image(for: track) != nil { return }
 
         if let d = await embeddedArt(track), store(d, id: id, source: "embedded") { return }
 
@@ -485,6 +488,9 @@ struct ArtworkView: View {
         Group {
             if let track, let img = art.image(for: track) {
                 Image(uiImage: img).resizable().scaledToFill()
+            } else if let track, track.rootKey?.hasPrefix("stream") == true {
+                // Free Music / radio: the catalog's own cover or station logo (cached), initials tile when there is none
+                RemoteArtView(url: track.info?.artworkURL, name: track.title, size: size, corner: corner, logo: track.rootKey == "stream-live")
             } else {
                 ZStack {
                     LinearGradient(colors: ThemeStyle.colors(track?.theme ?? ""), startPoint: .topLeading, endPoint: .bottomTrailing)

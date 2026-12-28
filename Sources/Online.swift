@@ -6,7 +6,7 @@ import CryptoKit
 // MARK: - Online tab: YouTube, Spotify, Podcasts
 
 struct OnlineView: View {
-    enum Service: String, CaseIterable { case free = "Free Music", podcasts = "Podcasts", youtube = "YouTube", spotify = "Spotify" }
+    enum Service: String, CaseIterable { case free = "Free Music", radio = "Radio", podcasts = "Podcasts", youtube = "YouTube", spotify = "Spotify" }
     @State private var service: Service = .free
 
     var body: some View {
@@ -18,7 +18,8 @@ struct OnlineView: View {
                 .pickerStyle(.segmented)
                 .padding(.horizontal).padding(.vertical, 8)
                 switch service {
-                case .free: FreeMusicView()
+                case .free: FreeMusicGalleryView()
+                case .radio: RadioGalleryView()
                 case .podcasts: PodcastSearchView()
                 case .youtube: YouTubeView()
                 case .spotify: SpotifyView()

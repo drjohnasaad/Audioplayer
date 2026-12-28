@@ -8,11 +8,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -55,7 +57,7 @@ private fun themeIcon(theme: String) = when (theme) {
 }
 
 @Composable
-fun HomeScreen(onAlbum: (String) -> Unit, onRecent: () -> Unit) {
+fun HomeScreen(onAlbum: (String) -> Unit, onRecent: () -> Unit, onFavorites: () -> Unit = {}) {
     val ctx = LocalContext.current
     val tracks by Library.tracks.collectAsState()
     val favs by Library.favorites.collectAsState()
@@ -85,6 +87,7 @@ fun HomeScreen(onAlbum: (String) -> Unit, onRecent: () -> Unit) {
                 }
             }
         }
+        item { CommunityCard() }
         if (themes.isNotEmpty()) item {
             LazyRow(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item { Chip("All", Icons.Filled.Apps, theme == null) { theme = null } }
@@ -120,7 +123,7 @@ fun HomeScreen(onAlbum: (String) -> Unit, onRecent: () -> Unit) {
             }
         }
         if (recentShown.isNotEmpty()) item { CardRow("Recently played", recentShown, onSeeAll = onRecent) }
-        if (favList.isNotEmpty()) item { CardRow("Favorites", favList) }
+        if (favList.isNotEmpty()) item { CardRow("Favorites", favList, onSeeAll = onFavorites) }
         if (shown.isNotEmpty()) item { CardRow("Songs", shown.sortedByDescending { it.dateAdded }.take(30)) }
         if (albums.isNotEmpty()) item {
             SectionTitle("Albums")
@@ -137,7 +140,7 @@ fun HomeScreen(onAlbum: (String) -> Unit, onRecent: () -> Unit) {
         if (lyricList.isNotEmpty()) item { CardRow("Lyrics found", lyricList) }
         if (shown.isNotEmpty()) {
             item { SectionTitle("All songs (${shown.size})") }
-            itemsIndexed(shown, key = { _, t -> t.id }) { i, t -> TrackRow(t, shown, i) }
+            itemsIndexed(shown, key = { _, t -> t.id }) { i, t -> SwipeTrackRow(t, shown, i) }
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
@@ -199,7 +202,7 @@ fun AlbumScreen(name: String, onBack: () -> Unit) {
                 }
             }
         }
-        itemsIndexed(list) { i, t -> TrackRow(t, list, i) }
+        itemsIndexed(list, key = { _, t -> t.id }) { i, t -> SwipeTrackRow(t, list, i) }
     }
 }
 
@@ -234,7 +237,7 @@ fun SearchScreen() {
         LazyColumn {
             itemsIndexed(results, key = { _, t -> t.id }) { i, t ->
                 val lyricHit = !t.title.contains(q, true) && !t.artist.contains(q, true) && !t.album.contains(q, true)
-                TrackRow(t, results, i, subtitle = if (lyricHit) "Lyrics match • ${t.artist}" else null)
+                SwipeTrackRow(t, results, i, subtitle = if (lyricHit) "Lyrics match • ${t.artist}" else null)
             }
         }
     }
@@ -338,13 +341,15 @@ fun OnlineScreen() {
         if (jobs.isNotEmpty()) item { SectionTitle("Downloads") }
         items(jobs.values.toList().reversed()) { j ->
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(when { j.error != null -> Icons.Filled.ErrorOutline; j.done -> Icons.Filled.DownloadDone; else -> Icons.Filled.Downloading },
+                Icon(when { j.error != null || j.cancelled -> Icons.Filled.ErrorOutline; j.done -> Icons.Filled.DownloadDone; else -> Icons.Filled.Downloading },
                     null, tint = Color.White)
                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                     Text(j.name, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     when {
                         j.error != null -> Text(j.error, color = Gray, fontSize = 12.sp)
                         j.done -> Text("Saved to your library", color = Gray, fontSize = 12.sp)
+                        j.cancelled -> Text("Cancelled", color = Gray, fontSize = 12.sp)
+                        j.progress < 0f -> LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = Color.White, trackColor = Surface3)
                         else -> LinearProgressIndicator(progress = { j.progress }, modifier = Modifier.fillMaxWidth().padding(top = 4.dp), color = Color.White, trackColor = Surface3)
                     }
                 }
@@ -362,6 +367,9 @@ fun SettingsScreen(onSound: () -> Unit) {
     var wave by remember { mutableStateOf(Prefs.showWave) }
     val tracks by Library.tracks.collectAsState()
     val lyr by Library.lyricsFound.collectAsState()
+    var franco by remember { mutableStateOf(Prefs.showFranco) }
+    var carOpen by remember { mutableStateOf(false) }
+    if (carOpen) { androidx.activity.compose.BackHandler { carOpen = false }; CarSettingsScreen(onBack = { carOpen = false }); return }
     LazyColumn(Modifier.fillMaxSize().background(Black)) {
         item {
             Text("Settings", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(16.dp))
@@ -386,8 +394,22 @@ fun SettingsScreen(onSound: () -> Unit) {
                 label = { Text("Email for MyMemory (optional)") }, leadingIcon = { Icon(Icons.Filled.Email, null) },
                 keyboardOptions = KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Email),
             )
-            Text("Lyrics are translated to Arabic on your phone with Google ML Kit (free, unlimited, works offline after a one-time ~30 MB download). MyMemory is only a backup; an email raises its daily limit.",
+            Text("Tap Translate in the player: English (and other) lyrics are translated to Arabic, Arabic lyrics to English, on your phone with Google ML Kit (free, works offline after a one-time ~30 MB download on any connection). MyMemory is only a backup; an email raises its daily limit.",
                 color = Gray, fontSize = 12.sp, modifier = Modifier.padding(16.dp))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Abc, null, tint = Color.White)
+                Column(Modifier.weight(1f).padding(start = 16.dp)) {
+                    Text("Franco-Arabic under Arabic lyrics", color = Color.White)
+                    Text("e.g. \"7abibi\" under حبيبي", color = Gray, fontSize = 12.sp)
+                }
+                Switch(checked = franco, onCheckedChange = { franco = it; Prefs.showFranco = it },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Black, checkedTrackColor = Color.White))
+            }
+            HorizontalDivider(color = Surface3)
+            SettingRow(Icons.Filled.DirectionsCar, "Car: Android Auto & auto-play", "What plays when you get in the car; how to show Melodia in Android Auto") { carOpen = true }
+            SettingRow(Icons.Filled.SystemUpdate, "Check for updates", "You have Melodia ${BuildConfig.VERSION_NAME}") {
+                Updater.check(ctx, manual = true) { Toast.makeText(ctx, it, Toast.LENGTH_LONG).show() }
+            }
             HorizontalDivider(color = Surface3)
             SettingRow(Icons.Filled.DeleteSweep, "Clear artwork cache", "Covers are fetched again") {
                 Dirs.art.listFiles()?.forEach { it.delete() }; Toast.makeText(ctx, "Artwork cache cleared", Toast.LENGTH_SHORT).show()
@@ -397,7 +419,9 @@ fun SettingsScreen(onSound: () -> Unit) {
                 scope.launch { Library.scan(ctx, MainActivity.hasAudioPermission(ctx)) }
                 Toast.makeText(ctx, "Lyrics cache cleared", Toast.LENGTH_SHORT).show()
             }
-            SettingRow(Icons.Filled.Info, "About", "Melodia for Android 1.2 • lyrics: LRCLIB • covers: iTunes, Deezer") {}
+            SettingRow(Icons.AutoMirrored.Filled.Send, "Join the Melodia Community", "Telegram: news, tips and feedback") { Community.open(ctx, Community.TELEGRAM) }
+            if (Community.WHATSAPP.isNotBlank()) SettingRow(Icons.Filled.Campaign, "Melodia on WhatsApp", "WhatsApp Channel") { Community.open(ctx, Community.WHATSAPP) }
+            SettingRow(Icons.Filled.Info, "About", "Melodia for Android ${BuildConfig.VERSION_NAME} • lyrics: LRCLIB • covers: iTunes, Deezer • radio: Radio Browser") {}
         }
     }
 }
@@ -433,7 +457,7 @@ fun RecentScreen(onBack: () -> Unit) {
         itemsIndexed(list, key = { _, p -> p.first.id }) { i, (t, at) ->
             val resume = History.resumePosition(t)
             val sub = listOf(t.artist, ago(at), if (resume > 0) "resume at ${Util.fmt(resume)}" else "").filter { it.isNotBlank() }.joinToString(" • ")
-            TrackRow(t, queue, i, subtitle = sub)
+            SwipeTrackRow(t, queue, i, subtitle = sub)
         }
     }
 }
@@ -441,4 +465,114 @@ fun RecentScreen(onBack: () -> Unit) {
 private fun ago(ms: Long): String {
     val m = (System.currentTimeMillis() - ms) / 60000
     return when { m < 1 -> "just now"; m < 60 -> "${m} min ago"; m < 1440 -> "${m / 60} h ago"; m < 2880 -> "yesterday"; else -> "${m / 1440} days ago" }
+}
+
+/** Favorites as a list: swipe right toggles, swipe left removes from favorites (the file stays). */
+@Composable
+fun FavoritesScreen(onBack: () -> Unit) {
+    val tracks by Library.tracks.collectAsState()
+    val favs by Library.favorites.collectAsState()
+    val list = remember(tracks, favs) { favs.mapNotNull { Library.byId(it) }.sortedBy { it.title.lowercase() } }
+    LazyColumn(Modifier.fillMaxSize().background(Black)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+                Icon(Icons.Filled.Favorite, null, tint = Color.White)
+                Text("  Favorites", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            if (list.isEmpty()) Text("Swipe right on a song to add it here.", color = Gray, modifier = Modifier.padding(16.dp))
+        }
+        itemsIndexed(list, key = { _, t -> t.id }) { i, t -> SwipeTrackRow(t, list, i, favoritesList = true) }
+    }
+}
+
+/** Car settings: auto-play choice (mirrors the iPhone), Bluetooth devices that count as the car, Android Auto help. */
+@Composable
+fun CarSettingsScreen(onBack: () -> Unit) {
+    val ctx = LocalContext.current
+    var mode by remember { mutableStateOf(CarAutoPlay.mode) }
+    var album by remember { mutableStateOf(CarAutoPlay.album) }
+    var onAuto by remember { mutableStateOf(CarAutoPlay.onAndroidAuto) }
+    var station by remember { mutableStateOf(CarAutoPlay.station) }
+    var devices by remember { mutableStateOf(CarAutoPlay.pairedDevices(ctx)) }
+    var marked by remember { mutableStateOf(CarAutoPlay.carDevices()) }
+    val favStations by Radio.favorites.collectAsState()
+    val albums = remember { Library.albums().map { it.first } }
+    val btPerm = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        devices = CarAutoPlay.pairedDevices(ctx)
+    }
+    LaunchedEffect(Unit) { Radio.loadFavorites() }
+    LazyColumn(Modifier.fillMaxSize().background(Black)) {
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back", tint = Color.White) }
+                Text("Car", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            Text("Auto-play in the car", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
+        }
+        items(CarAutoPlay.Mode.entries) { m ->
+            Row(Modifier.fillMaxWidth().clickable { mode = m; CarAutoPlay.mode = m }.padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                RadioButton(selected = mode == m, onClick = { mode = m; CarAutoPlay.mode = m }, colors = RadioButtonDefaults.colors(selectedColor = Color.White))
+                Text(m.label, color = Color.White)
+            }
+        }
+        if (mode == CarAutoPlay.Mode.Album) {
+            item { Text("Album / playlist", color = Gray, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+            if (albums.isEmpty()) item { Text("No albums in your library yet.", color = Gray, modifier = Modifier.padding(horizontal = 16.dp)) }
+            items(albums.take(60)) { a ->
+                Row(Modifier.fillMaxWidth().clickable { album = a; CarAutoPlay.album = a }.padding(horizontal = 32.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (album == a) Icons.Filled.CheckCircle else Icons.Filled.Album, null, tint = if (album == a) Color.White else DimGray)
+                    Text("  $a", color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+        if (mode == CarAutoPlay.Mode.Station) {
+            item { Text("Station (from your Radio favorites)", color = Gray, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) }
+            if (favStations.isEmpty()) item { Text("Add a station to Favorites in the Radio tab first (tap its heart).", color = Gray, modifier = Modifier.padding(horizontal = 16.dp)) }
+            items(favStations) { st ->
+                Row(Modifier.fillMaxWidth().clickable { station = st; CarAutoPlay.station = st }.padding(horizontal = 32.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    CoverImage(st.artUrl, st.title, Modifier.size(36.dp), 4.dp, logo = true)
+                    Text("  ${st.title}", color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (station?.id == st.id) Icon(Icons.Filled.CheckCircle, null, tint = Color.White)
+                }
+            }
+        }
+        item {
+            HorizontalDivider(Modifier.padding(top = 12.dp), color = Surface3)
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Start when Android Auto connects", color = Color.White)
+                    Text("Uses the choice above. Once per trip.", color = Gray, fontSize = 12.sp)
+                }
+                Switch(checked = onAuto, onCheckedChange = { onAuto = it; CarAutoPlay.onAndroidAuto = it },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Black, checkedTrackColor = Color.White))
+            }
+            Text("Bluetooth devices that are your car", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 16.dp))
+            Text("When a marked device connects, Melodia starts the choice above. Android may hold back playback that starts while Melodia is closed; open Melodia once after a phone restart.",
+                color = Gray, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            if (devices.isEmpty()) TextButton(onClick = {
+                if (android.os.Build.VERSION.SDK_INT >= 31) btPerm.launch(android.Manifest.permission.BLUETOOTH_CONNECT) else devices = CarAutoPlay.pairedDevices(ctx)
+            }, modifier = Modifier.padding(horizontal = 8.dp)) { Icon(Icons.Filled.Bluetooth, null, tint = Color.White); Text(" Show paired devices", color = Color.White) }
+        }
+        items(devices) { (name, addr) ->
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Bluetooth, null, tint = Gray)
+                Text("  $name", color = Color.White, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Checkbox(checked = addr in marked, onCheckedChange = { CarAutoPlay.setCarDevice(addr, it); marked = CarAutoPlay.carDevices() },
+                    colors = CheckboxDefaults.colors(checkedColor = Color.White, checkmarkColor = Black))
+            }
+        }
+        item {
+            HorizontalDivider(Modifier.padding(top = 12.dp), color = Surface3)
+            Text("Show Melodia in Android Auto", color = Color.White, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(16.dp))
+            Text("Melodia is installed from GitHub, not the Play Store, so Android Auto hides it until you allow unknown sources once:\n" +
+                "1. Open the Android Auto settings on the phone (Settings › Connected devices › Android Auto, or the Android Auto app).\n" +
+                "2. Scroll down and tap Version about 10 times, then OK to turn on developer settings.\n" +
+                "3. Tap ⋮ (top right) › Developer settings › turn on Unknown sources.\n" +
+                "4. Back in Android Auto settings › Customize launcher, make sure Melodia is ticked.\n" +
+                "Then Melodia appears in the car with Recently played, Favorites, Albums & playlists, Songs, Free Music downloads and Radio, plus search and \"Hey Google, play … on Melodia\".",
+                color = Gray, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 16.dp))
+            Spacer(Modifier.height(28.dp))
+        }
+    }
 }

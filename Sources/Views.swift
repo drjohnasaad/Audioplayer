@@ -47,6 +47,8 @@ struct TrackList: View {
     let tracks: [Track]
     var album: Library.Album? = nil
     @EnvironmentObject var player: Player
+    @State private var toDelete: Track?
+    @State private var hidden = Set<String>()
 
     var body: some View {
         List {
@@ -65,13 +67,15 @@ struct TrackList: View {
                 .buttonStyle(.borderedProminent).controlSize(.large).tint(.white).foregroundStyle(.black)
                 .listRowSeparator(.hidden)
             }
-            ForEach(tracks) { t in
+            ForEach(tracks.filter { !hidden.contains($0.id) }) { t in
                 TrackRow(track: t).onTapGesture { player.play(t, in: tracks) }
                     .contextMenu { TrackMenu(track: t) }
+                    .songSwipes(t, favoritesList: title == "Favorites") { toDelete = t }
             }
             Color.clear.frame(height: 70).listRowSeparator(.hidden)
         }
         .listStyle(.plain)
+        .songDeleteConfirmation($toDelete) { hidden.insert($0) }
         .navigationTitle(title)
     }
 }
@@ -353,6 +357,7 @@ struct SearchView: View {
     @EnvironmentObject var player: Player
     @State private var query = ""
     @State private var wordHits: [WordHit] = []
+    @State private var searchDelete: Track?
 
     var titleHits: [Track] {
         let q = query.trimmingCharacters(in: .whitespaces).lowercased()
@@ -368,6 +373,7 @@ struct SearchView: View {
                     Section("Songs") {
                         ForEach(titleHits) { t in
                             TrackRow(track: t).onTapGesture { player.play(t, in: titleHits) }.contextMenu { TrackMenu(track: t) }
+                                .songSwipes(t, favoritesList: false) { searchDelete = t }
                         }
                     }
                 }
@@ -403,6 +409,7 @@ struct SearchView: View {
                 }
             }
             .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Songs, artists, or spoken words")
+            .songDeleteConfirmation($searchDelete) { _ in }
             .task(id: query) {
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 guard !Task.isCancelled else { return }
@@ -550,6 +557,7 @@ struct SettingsView: View {
                         for t in library.tracks { library.update(t.id) { $0.theme = ThemeClassifier.classify(track: $0) } }
                     } label: { Label("Re-sort Themes", systemImage: "square.grid.3x3.square") }
                 } header: { Label("Library", systemImage: "books.vertical.fill") }
+                AboutCommunitySection()
                 }
             }
             .navigationTitle("Settings")
@@ -579,6 +587,7 @@ struct HomeHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(greeting).font(.title.weight(.bold)).padding(.horizontal)
+            CommunityCard()
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(library.themes, id: \.self) { theme in
@@ -669,5 +678,62 @@ struct LibraryLinks: View {
                         }
                         .buttonStyle(.plain)
                         .padding(.horizontal)
+    }
+}
+
+
+// MARK: - Song row swipes (right = favorite, left = delete; in Favorites left only removes the favorite)
+
+extension View {
+    func songSwipes(_ t: Track, favoritesList: Bool, onDelete: @escaping () -> Void) -> some View {
+        modifier(SongSwipes(track: t, favoritesList: favoritesList, onDelete: onDelete))
+    }
+    /// Asks before deleting a library file; `removed` hides the row at once.
+    func songDeleteConfirmation(_ item: Binding<Track?>, removed: @escaping (String) -> Void) -> some View {
+        modifier(SongDeleteConfirmation(item: item, removed: removed))
+    }
+}
+
+struct SongSwipes: ViewModifier {
+    let track: Track
+    let favoritesList: Bool
+    let onDelete: () -> Void
+    @EnvironmentObject var library: Library
+    func body(content: Content) -> some View {
+        let fav = library.track(track.id)?.favorite == true
+        content
+            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                Button { library.toggleFavorite(track.id) } label: {
+                    Label(fav ? "Unfavorite" : "Favorite", systemImage: fav ? "heart.slash.fill" : "heart.fill")
+                }
+                .tint(Color(white: 0.35))
+            }
+            .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                if favoritesList {
+                    Button(role: .destructive) { library.toggleFavorite(track.id) } label: { Label("Remove", systemImage: "heart.slash") }
+                } else if track.source == .files && track.rootKey == nil {
+                    Button(role: .destructive) { onDelete() } label: { Label("Delete", systemImage: "trash") }
+                }
+            }
+    }
+}
+
+struct SongDeleteConfirmation: ViewModifier {
+    @Binding var item: Track?
+    let removed: (String) -> Void
+    @EnvironmentObject var library: Library
+    @EnvironmentObject var player: Player
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Delete \"\(item?.title ?? "")\" from this iPhone?", isPresented: Binding(get: { item != nil }, set: { if !$0 { item = nil } }),
+                                   titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                if let t = item {
+                    if player.current?.id == t.id { player.pause() }
+                    if Storage.deleteFile(t) { removed(t.id); Task { await library.scan() } }
+                }
+                item = nil
+            }
+            Button("Cancel", role: .cancel) { item = nil }
+        } message: { Text("The file is removed from Melodia's storage. This can't be undone.") }
     }
 }

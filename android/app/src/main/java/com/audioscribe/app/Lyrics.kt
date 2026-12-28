@@ -1,5 +1,7 @@
 package com.audioscribe.app
 
+import android.util.Log
+
 import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.model.DownloadConditions
 import com.google.mlkit.common.model.RemoteModelManager
@@ -306,7 +308,7 @@ object Translator {
         addOnCanceledListener { c.cancel() }
     }
 
-    /** Picks the ML Kit source language from the lyrics text (language-id), default English. */
+    /** Picks the ML Kit source language of the non-Arabic lines (language-id), default English. */
     private suspend fun sourceLanguage(doc: LyricsDoc): String {
         val sample = doc.lines.filter { !it.arabic && it.text.isNotBlank() }.joinToString(" ") { it.text }.take(1000)
         if (sample.isBlank()) return TranslateLanguage.ENGLISH
@@ -323,64 +325,99 @@ object Translator {
         file(t).writeText(o.toString())
     }
 
-    /** Translates missing lines; calls [progress] after each so the UI fills in as it goes; [status] gets short
-     *  status text (e.g. model download) or null when cleared. Returns an error message or null. */
+    private fun todo(doc: LyricsDoc, done: Map<Int, String>) = doc.lines.withIndex().filter { (i, l) -> !done.containsKey(i) && l.text.isNotBlank() }
+
+    /** Translates missing lines, both ways like the iPhone: Arabic lines -> English, other lines -> Arabic.
+     *  Calls [progress] after each line so the UI fills in as it goes; [status] gets short status text (model download,
+     *  fallback) or null when cleared. Returns an error message or null. */
     suspend fun translate(t: Track, doc: LyricsDoc, status: (String?) -> Unit = {}, progress: (Map<Int, String>) -> Unit): String? = withContext(Dispatchers.IO) {
         val done = cached(t).toMutableMap()
-        val ok = try { translateMlKit(doc, done, status, progress) } catch (_: Exception) { false }
-        withContext(Dispatchers.Main) { status(null) }
+        if (todo(doc, done).isEmpty()) { withContext(Dispatchers.Main) { progress(done.toMap()) }; return@withContext null }
+        val src = sourceLanguage(doc)
+        val ok = try { translateMlKit(doc, src, done, status, progress) } catch (e: Exception) {
+            Log.w("Melodia", "ML Kit translation failed, using MyMemory", e); false
+        }
         if (ok) {
+            withContext(Dispatchers.Main) { status(null) }
             save(t, done)
             withContext(Dispatchers.Main) { progress(done.toMap()) }
             return@withContext null
         }
-        translateMyMemory(t, doc, done, progress)
+        withContext(Dispatchers.Main) { status("Translating online…") }
+        val err = translateMyMemory(t, doc, src, done, progress)
+        withContext(Dispatchers.Main) { status(null) }
+        err
     }
 
     /** Returns true if ML Kit handled every line (lines it leaves untouched are fine, e.g. names). */
-    private suspend fun translateMlKit(doc: LyricsDoc, done: MutableMap<Int, String>, status: (String?) -> Unit,
+    private suspend fun translateMlKit(doc: LyricsDoc, src: String, done: MutableMap<Int, String>, status: (String?) -> Unit,
                                        progress: (Map<Int, String>) -> Unit): Boolean {
-        if (doc.lines.withIndex().none { (i, l) -> !done.containsKey(i) && !l.arabic && l.text.isNotBlank() }) return true
-        val src = sourceLanguage(doc)
-        val translator = Translation.getClient(TranslatorOptions.Builder()
-            .setSourceLanguage(src).setTargetLanguage(TranslateLanguage.ARABIC).build())
+        val lines = todo(doc, done)
+        val needToAr = lines.any { !it.value.arabic }
+        val needToEn = lines.any { it.value.arabic }
+        val toAr = if (needToAr) Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(src).setTargetLanguage(TranslateLanguage.ARABIC).build()) else null
+        val toEn = if (needToEn) Translation.getClient(TranslatorOptions.Builder().setSourceLanguage(TranslateLanguage.ARABIC).setTargetLanguage(TranslateLanguage.ENGLISH).build()) else null
         try {
             val manager = RemoteModelManager.getInstance()
-            val need = listOf(src, TranslateLanguage.ARABIC).filter { it != TranslateLanguage.ENGLISH }
+            val need = (if (needToAr) listOf(src, TranslateLanguage.ARABIC) else emptyList()) + (if (needToEn) listOf(TranslateLanguage.ARABIC) else emptyList())
+            val missing = need.distinct().filter { it != TranslateLanguage.ENGLISH }
             val have = try { manager.getDownloadedModels(TranslateRemoteModel::class.java).await().map { it.language }.toSet() } catch (_: Exception) { emptySet() }
-            if (!have.containsAll(need)) withContext(Dispatchers.Main) { status("Downloading translator (one time, ~30 MB)…") }
-            translator.downloadModelIfNeeded(DownloadConditions.Builder().build()).await()   // any network
+            if (!have.containsAll(missing)) withContext(Dispatchers.Main) { status("Downloading translator (one time, ~30 MB)…") }
+            val any = DownloadConditions.Builder().build()   // any network, not Wi-Fi only
+            toAr?.downloadModelIfNeeded(any)?.await()
+            toEn?.downloadModelIfNeeded(any)?.await()
             withContext(Dispatchers.Main) { status("Translating…") }
             val memo = HashMap<String, String>()
-            for ((i, line) in doc.lines.withIndex()) {
-                if (done.containsKey(i) || line.arabic || line.text.isBlank()) continue
-                val tr = memo[line.text] ?: translator.translate(line.text).await().trim()
+            for ((i, line) in lines) {
+                val tl = (if (line.arabic) toEn else toAr) ?: continue
+                val tr = memo[line.text] ?: tl.translate(line.text).await().trim()
                 if (tr.isNotBlank() && !tr.equals(line.text, true)) {
                     done[i] = tr; memo[line.text] = tr
                     withContext(Dispatchers.Main) { progress(done.toMap()) }
                 }
             }
             return true
-        } finally { translator.close() }
+        } finally { toAr?.close(); toEn?.close() }
     }
 
-    private suspend fun translateMyMemory(t: Track, doc: LyricsDoc, done: MutableMap<Int, String>, progress: (Map<Int, String>) -> Unit): String? {
+    /** MyMemory request URL for one line ("ar|en" for Arabic lines, "<src>|ar" for the rest). */
+    fun myMemoryUrl(text: String, arabic: Boolean, src: String, email: String): String {
+        val pair = if (arabic) "ar|en" else "${src.ifBlank { "en" }}|ar"
+        return "https://api.mymemory.translated.net/get?q=${Util.enc(text)}&langpair=${Util.enc(pair)}" +
+            if (email.isNotEmpty()) "&de=${Util.enc(email)}" else ""
+    }
+
+    /** Parses a MyMemory answer: translated text, or null with [limit] = true when the daily quota is used up. */
+    fun parseMyMemory(body: String, original: String): Pair<String?, Boolean> {
+        if (body.contains("MYMEMORY WARNING", true)) return null to true
+        return try {
+            val o = JSONObject(body)
+            val status = o.optInt("responseStatus", 200)
+            val tr = o.optJSONObject("responseData")?.optString("translatedText")?.trim() ?: ""
+            if (status != 200 || tr.isBlank() || tr.equals(original, true)) null to (status == 429)
+            else decodeEntities(tr) to false   // it returns &#39; etc.
+        } catch (_: Exception) { null to false }
+    }
+
+    fun decodeEntities(s: String): String = Regex("&(#\\d+|#x[0-9a-fA-F]+|amp|quot|apos|lt|gt|nbsp);").replace(s) { m ->
+        when (val e = m.groupValues[1]) {
+            "amp" -> "&"; "quot" -> "\""; "apos" -> "'"; "lt" -> "<"; "gt" -> ">"; "nbsp" -> " "
+            else -> if (e.startsWith("#x")) e.drop(2).toInt(16).toChar().toString() else e.drop(1).toInt().toChar().toString()
+        }
+    }
+
+    private suspend fun translateMyMemory(t: Track, doc: LyricsDoc, src: String, done: MutableMap<Int, String>, progress: (Map<Int, String>) -> Unit): String? {
         val email = Prefs.myMemoryEmail.trim()
         var error: String? = null
         val memo = HashMap<String, String>()
-        for ((i, line) in doc.lines.withIndex()) {
-            if (done.containsKey(i) || line.arabic || line.text.isBlank()) continue
+        for ((i, line) in todo(doc, done)) {
             val known = memo[line.text]
             if (known != null) { done[i] = known; continue }
-            val url = "https://api.mymemory.translated.net/get?q=${Util.enc(line.text)}&langpair=en|ar" +
-                if (email.isNotEmpty()) "&de=${Util.enc(email)}" else ""
-            val body = Http.get(url)
-            if (body == null) { error = "Translation service unreachable"; break }
-            val tr = try { JSONObject(body).getJSONObject("responseData").optString("translatedText") } catch (_: Exception) { "" }
-            if (tr.contains("MYMEMORY WARNING", true) || body.contains("MYMEMORY WARNING", true)) {
-                error = "MyMemory daily limit reached. Add your email in Settings for a higher limit."; break
-            }
-            if (tr.isNotBlank() && !tr.equals(line.text, true)) {
+            val body = Http.get(myMemoryUrl(line.text, line.arabic, src, email))
+            if (body == null) { error = "Translation service unreachable. Check the connection."; break }
+            val (tr, limit) = parseMyMemory(body, line.text)
+            if (limit) { error = "MyMemory daily limit reached. Add your email in Settings for a higher limit."; break }
+            if (tr != null) {
                 done[i] = tr; memo[line.text] = tr
                 withContext(Dispatchers.Main) { progress(done.toMap()) }
             }

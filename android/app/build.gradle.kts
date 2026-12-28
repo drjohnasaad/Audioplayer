@@ -18,8 +18,8 @@ android {
         applicationId = "com.audioscribe.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }   // phones only; keeps ML Kit native libs small
     }
@@ -50,6 +50,7 @@ android {
     composeOptions { kotlinCompilerExtensionVersion = "1.5.11" }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
     lint { checkReleaseBuilds = false; abortOnError = false }
+    testOptions { unitTests.isReturnDefaultValues = true }
 }
 
 dependencies {
@@ -65,6 +66,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.media3:media3-exoplayer:1.3.1")
     implementation("androidx.media3:media3-session:1.3.1")
+    implementation("androidx.media3:media3-exoplayer-hls:1.3.1")
     implementation("androidx.media3:media3-common:1.3.1")
     implementation("io.coil-kt:coil-compose:2.6.0")
     implementation("androidx.palette:palette-ktx:1.0.0")
@@ -72,4 +74,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-guava:1.8.0")
     implementation("com.google.mlkit:translate:17.0.3")
     implementation("com.google.mlkit:language-id:17.0.6")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20231013")   // real org.json (android.jar only has stubs)
 }

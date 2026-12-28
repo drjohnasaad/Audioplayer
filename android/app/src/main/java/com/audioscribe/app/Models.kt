@@ -20,7 +20,11 @@ data class Track(
     val artUrl: String? = null,
     val path: String = "",
     val dateAdded: Long = 0,
+    /** Set for streams whose URL doesn't reveal the format (HLS radio). */
+    val mime: String? = null,
 ) {
+    /** Live internet radio: no duration, no resume point, no lyrics. */
+    val isLive: Boolean get() = id.startsWith("radio:")
     val key: String get() = Util.md5("${artist.lowercase()}|${title.lowercase()}|${durationMs / 1000}")
     val hasArtist: Boolean get() = artist.isNotBlank()
 }
@@ -65,7 +69,7 @@ object Util {
 }
 
 object Http {
-    const val UA = "Melodia/1.2.1 (personal Android app; https://github.com/drjohnasaad/Melodia)"
+    const val UA = "Melodia/1.3 (personal Android app; https://github.com/drjohnasaad/Melodia)"
     fun get(url: String, timeout: Int = 12000): String? = try {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = timeout; c.readTimeout = timeout
@@ -93,6 +97,10 @@ object Prefs {
     var showTranslation: Boolean
         get() = p.getBoolean("show_tr", false)
         set(v) = p.edit().putBoolean("show_tr", v).apply()
+    /** Franco-Arabic line under Arabic lyrics (on by default, like the iPhone). */
+    var showFranco: Boolean
+        get() = p.getBoolean("show_franco", true)
+        set(v) = p.edit().putBoolean("show_franco", v).apply()
     var showWave: Boolean
         get() = p.getBoolean("show_wave", true)
         set(v) = p.edit().putBoolean("show_wave", v).apply()
@@ -121,6 +129,7 @@ object Dirs {
     val art: File get() = File(app.filesDir, "art").apply { mkdirs() }
     val lyrics: File get() = File(app.filesDir, "lyrics").apply { mkdirs() }
     /** Downloads folder, "Melodia" (1.2.1+). The old "AudioScribe" folder is renamed once so nothing is lost. */
+    fun downloadsBase(ctx: Context): File = File(ctx.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: File(ctx.filesDir, "music"), "Melodia")
     val downloads: File get() {
         val base = app.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: File(app.filesDir, "music")
         val dir = File(base, "Melodia")

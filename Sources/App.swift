@@ -66,6 +66,7 @@ struct RootView: View {
             }
         }
         .modifier(RoutedSheets(inNowPlaying: false))
+        .modifier(UpdatePrompt())
         .sheet(isPresented: $showNowPlaying) { NowPlayingView() }
         .onChange(of: showNowPlaying) { router.nowPlayingOpen = $0 }
         .onChange(of: router.nowPlayingRequested) { if $0 { showNowPlaying = true; router.nowPlayingRequested = false } }

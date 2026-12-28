@@ -117,9 +117,13 @@ object Playback {
         f.addListener({ controller = try { f.get() } catch (_: Exception) { null } }, { r -> r.run() })
     }
 
-    private fun item(t: Track): MediaItem {
-        val art = Artwork.cachedFile(t)?.let { Uri.fromFile(it) } ?: t.artUrl?.let { Uri.parse(it) }
-        return MediaItem.Builder().setMediaId(t.id).setUri(t.uri)
+    /** Media item for the player, the notification, the lock screen and Android Auto. Covers are served through
+     *  ArtProvider (content://) so other apps (system UI, Android Auto) can read them; http covers pass through. */
+    fun item(t: Track): MediaItem {
+        val art = Artwork.cachedFile(t)?.let { ArtProvider.uriFor(it) } ?: t.artUrl?.takeIf { it.startsWith("http") }?.let { Uri.parse(it) }
+        val b = MediaItem.Builder().setMediaId(t.id).setUri(t.uri)
+        if (t.mime != null) b.setMimeType(t.mime)
+        return b
             .setMediaMetadata(MediaMetadata.Builder().setTitle(t.title).setArtist(t.artist.ifBlank { null })
                 .setAlbumTitle(t.album.ifBlank { null }).setArtworkUri(art).build())
             .build()
@@ -127,7 +131,7 @@ object Playback {
 
     fun play(ctx: Context, queue: List<Track>, index: Int) {
         if (queue.isEmpty()) return
-        queue.filter { !it.isLocal || it.id.startsWith("ep:") }.forEach { Library.extra[it.id] = it }
+        queue.filter { !it.isLocal || it.id.startsWith("ep:") || it.id.startsWith("fm:") || it.isLive }.forEach { Library.extra[it.id] = it }
         val p = player(ctx)
         saveNow()
         val start = queue[index.coerceIn(0, queue.lastIndex)]
@@ -136,6 +140,7 @@ object Playback {
         p.prepare(); p.play()
         current.value = start
         History.touch(start)
+        if (start.isLive) Radio.countClick(start)
         // fetch art in the background, then refresh metadata so the notification gets the cover
         scope.launch {
             val t = queue[index.coerceIn(0, queue.lastIndex)]
@@ -155,27 +160,3 @@ object Playback {
     fun toggleRepeatOne(ctx: Context) { val p = player(ctx); p.repeatMode = if (p.repeatMode == Player.REPEAT_MODE_ONE) Player.REPEAT_MODE_OFF else Player.REPEAT_MODE_ONE }
 }
 
-class PlaybackService : MediaSessionService() {
-    private var session: MediaSession? = null
-
-    override fun onCreate() {
-        super.onCreate()
-        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        session = MediaSession.Builder(this, Playback.player(this)).setSessionActivity(open).build()
-    }
-
-    override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = session
-
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        Playback.saveNow()
-        val p = session?.player
-        if (p == null || !p.playWhenReady || p.mediaItemCount == 0) stopSelf()
-    }
-
-    override fun onDestroy() {
-        Playback.saveNow()
-        session?.release(); session = null
-        super.onDestroy()
-    }
-}

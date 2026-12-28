@@ -123,9 +123,15 @@ object Library {
             }
     }
 
+    /** Swipe-to-delete: the row disappears at once and comes back on Undo. */
+    fun hide(t: Track) { _tracks.value = _tracks.value.filter { it.id != t.id } }
+    fun unhide(t: Track) { if (_tracks.value.none { it.id == t.id }) _tracks.value = (_tracks.value + t).sortedBy { it.title.lowercase() } }
+
     fun deleteDownload(t: Track): Boolean {
         if (!t.id.startsWith("dl:")) return false
-        val ok = File(t.path).delete()
+        val f = File(t.path)
+        val ok = f.delete()
+        File(f.parentFile, ".covers").listFiles()?.filter { it.nameWithoutExtension == f.nameWithoutExtension }?.forEach { it.delete() }
         _tracks.value = _tracks.value.filter { it.id != t.id }
         return ok
     }

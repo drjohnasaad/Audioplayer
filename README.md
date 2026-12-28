@@ -7,7 +7,7 @@
 This repository (`github.com/drjohnasaad/Melodia`, formerly `Audioplayer`) holds the **iOS app at the root** and the **Android app in [`android/`](android/)**.
 
 - Language: Swift 5 / SwiftUI, iOS 16.1+
-- App version: **3.0.1 (build 16)**
+- App version: **3.0.2 (build 17)** · Android **1.3**
 - Bundle ID (kept from the app's first versions so existing installs update in place): `com.johnsaad.audioscribe`, widget `com.johnsaad.audioscribe.widget`, App Group `group.com.johnsaad.audioscribe`; URL schemes `melodia://` and `audioscribe://`
 - License: [MIT](LICENSE)
 
@@ -23,6 +23,20 @@ Taken on an iPhone running Melodia 3.0.
 | Library: themes, recent songs and shelves | Now Playing: synced lyrics with Arabic translation | Now Playing menu: translate, share, summary, sing along | Lyrics timing bar with Auto-Sync |
 | <img src="docs/images/screenshots/settings-live-captions-lyrics.jpg" width="200" alt="Settings: live captions and Live Lyrics"> | <img src="docs/images/screenshots/settings-playback-lyrics-display.jpg" width="200" alt="Settings: crossfade, gapless, lyrics display"> | <img src="docs/images/screenshots/settings-moods-tools-kids.jpg" width="200" alt="Settings: moods, tools, Kids Mode"> | <img src="docs/images/screenshots/settings-sound-artwork-library.jpg" width="200" alt="Settings: sound, artwork, library"> |
 | Settings: live captions and Live Lyrics | Settings: crossfade, gapless, lyrics display | Settings: moods, tools, Kids Mode | Settings: sound, artwork, library |
+
+> Join the Melodia community on Telegram: **[t.me/melodiaplayer](https://t.me/melodiaplayer)** (news, tips, feedback).
+
+## New in 3.0.2 (iPhone) and Android 1.3
+
+| Change | What it does |
+|---|---|
+| **Free Music gallery** | Online › Free Music is now Spotify-style shelves of large square covers (Popular on the Archive, Creative Commons moods, Audiobooks, Jazz 78s, Hymns & Worship, Classical, Arabic, Live Concerts) with search; tap a cover for an album/book/playlist screen with big header art and the track list. |
+| **Album art fixed** | Free Music and radio covers come from the catalogs' own image URLs through a memory + disk cache, and now show in lists, Now Playing, the mini player and the Lock Screen. A saved track keeps its catalog cover as artwork. A colored placeholder only when there is no cover. |
+| **Radio gallery** | Online › Radio: shelves of station tiles (Favorites, Featured Egypt, Egypt (Arabic), USA, Quran, News, Coptic/Christian) with the logo centered or the station's initials; tap to play, hold or tap the heart to favorite. |
+| **Download progress** | A ring with percent on the download button (tap to cancel), a checkmark when saved, Retry on errors; MB counter when the server sends no size. |
+| **Swipe on songs** | Right = favorite, left = delete (asks first). In Favorites, left only removes the favorite. |
+| **Update check** | Once a day and in Settings › About & Community: tells you when a new version is on GitHub and opens the download page. |
+| **Android 1.3** | Free Music and Radio on Android, Android Auto, car auto-play, two-way translation, in-app updates. See [android/CHANGELOG.md](android/CHANGELOG.md). |
 
 ## New in 3.0.1
 

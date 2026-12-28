@@ -6,6 +6,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -36,7 +37,7 @@ object Podcasts {
         try { parseRss(xml, p.artUrl) } catch (_: Exception) { emptyList() }
     }
 
-    private fun parseRss(xml: String, fallbackArt: String): List<Episode> {
+    fun parseRss(xml: String, fallbackArt: String): List<Episode> {
         val parser = Xml.newPullParser()
         parser.setFeature(XmlPullParser.FEATURE_PROCESS_NAMESPACES, false)
         parser.setInput(xml.reader())
@@ -80,9 +81,24 @@ object Podcasts {
 
 /** Downloads direct audio links (plus Dropbox and Google Drive share links) into the app's music folder. */
 object Downloader {
-    data class Job(val name: String, val progress: Float, val done: Boolean = false, val error: String? = null)
+    /** [progress] is 0..1 when the size is known (Content-Length), else -1 with [bytes] counting up. */
+    data class Job(val name: String, val progress: Float, val done: Boolean = false, val error: String? = null,
+                   val bytes: Long = 0, val total: Long = 0, val cancelled: Boolean = false)
     val jobs = MutableStateFlow<Map<String, Job>>(emptyMap())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val running = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.Job>()
+    private val retryArgs = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>()
+
+    fun keyFor(url: String) = Util.md5(normalize(url))
+    fun isActive(j: Job?) = j != null && !j.done && j.error == null && !j.cancelled
+
+    /** Stops a running download; its partial file is removed. */
+    fun cancel(key: String) {
+        running.remove(key)?.cancel()
+        jobs.value[key]?.let { jobs.value = jobs.value + (key to it.copy(cancelled = true)) }
+    }
+
+    fun retry(key: String) { retryArgs[key]?.invoke() }
 
     /** Returns a refusal message for links we don't support, or null when OK. */
     fun refusal(url: String): String? {
@@ -109,27 +125,37 @@ object Downloader {
         return u
     }
 
-    fun start(ctx: Context, rawUrl: String, title: String? = null, artist: String? = null, album: String? = null, artUrl: String? = null): String? {
+    /** [catalog] = a Free Music item: its cover is saved next to the file (placeholder when the catalog has none). */
+    fun start(ctx: Context, rawUrl: String, title: String? = null, artist: String? = null, album: String? = null, artUrl: String? = null,
+              catalog: Track? = null): String? {
         refusal(rawUrl)?.let { return it }
         val url = normalize(rawUrl)
         val key = Util.md5(url)
-        if (jobs.value[key]?.let { !it.done && it.error == null } == true) return "Already downloading"
-        jobs.value = jobs.value + (key to Job(title ?: "Download", 0f))
-        scope.launch {
+        if (isActive(jobs.value[key])) return "Already downloading"
+        retryArgs[key] = { start(ctx, rawUrl, title, artist, album, artUrl, catalog) }
+        val label = title ?: "Download"
+        jobs.value = jobs.value + (key to Job(label, -1f))
+        running[key] = scope.launch {
             try {
-                val f = fetch(url, title, artist) { p -> jobs.value = jobs.value + (key to Job(title ?: "Download", p)) }
+                val f = fetch(url, title, artist) { read, total ->
+                    if (running.containsKey(key))
+                        jobs.value = jobs.value + (key to Job(label, if (total > 0) read.toFloat() / total else -1f, bytes = read, total = total))
+                }
                 val name = title ?: f.nameWithoutExtension
-                Library.recordDownload(f, name, artist ?: "", album ?: "Downloads", artUrl)
+                val art = if (catalog != null) Artwork.saveCover(ctx, catalog, f) ?: artUrl else artUrl
+                Library.recordDownload(f, name, artist ?: "", album ?: "Downloads", art)
                 jobs.value = jobs.value + (key to Job(name, 1f, done = true))
                 Library.scan(ctx, MainActivity.hasAudioPermission(ctx))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                jobs.value = jobs.value + (key to Job(label, 0f, cancelled = true))
             } catch (e: Exception) {
-                jobs.value = jobs.value + (key to Job(title ?: "Download", 0f, error = e.message ?: "Download failed"))
-            }
+                jobs.value = jobs.value + (key to Job(label, 0f, error = e.message ?: "Download failed"))
+            } finally { running.remove(key) }
         }
         return null
     }
 
-    private fun fetch(url: String, title: String?, artist: String?, onProgress: (Float) -> Unit): File {
+    private suspend fun fetch(url: String, title: String?, artist: String?, onProgress: (Long, Long) -> Unit): File {
         var c = URL(url).openConnection() as HttpURLConnection
         c.instanceFollowRedirects = true
         c.setRequestProperty("User-Agent", Http.UA)
@@ -163,11 +189,15 @@ object Downloader {
         c.inputStream.use { inp ->
             tmp.outputStream().use { o ->
                 val buf = ByteArray(64 * 1024); var read = 0L; var last = 0L
-                while (true) {
-                    val r = inp.read(buf); if (r < 0) break
-                    o.write(buf, 0, r); read += r
-                    if (total > 0 && read - last > 256 * 1024) { last = read; onProgress(read.toFloat() / total) }
-                }
+                onProgress(0, total)
+                try {
+                    while (true) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()   // tap again = cancel
+                        val r = inp.read(buf); if (r < 0) break
+                        o.write(buf, 0, r); read += r
+                        if (read - last > 128 * 1024) { last = read; onProgress(read, total) }
+                    }
+                } catch (e: Exception) { tmp.delete(); throw e }
             }
         }
         if (tmp.length() < 1024) { tmp.delete(); throw Exception("The file was empty") }

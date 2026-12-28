@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.ClickableText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -41,6 +42,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -95,14 +97,14 @@ fun NowPlayingScreen(onClose: () -> Unit, onSound: () -> Unit) {
     var translating by remember(t.key) { mutableStateOf(false) }
     var trStatus by remember(t.key) { mutableStateOf<String?>(null) }
     LaunchedEffect(t.key) {
-        if (doc == null && t.durationMs != 0L || doc == null) {
+        if (t.isLive) { lyricsState = "none"; return@LaunchedEffect }   // live radio: no lyrics lookup
+        if (doc == null) {
             val d = Lyrics.find(t); doc = d; lyricsState = if (d != null) "ok" else "none"
         }
     }
     fun startTranslation() {
         val d = doc ?: return
         if (translating) return
-        if (d.lines.all { it.arabic }) { Toast.makeText(ctx, "These lyrics are already Arabic", Toast.LENGTH_SHORT).show(); return }
         translating = true
         scope.launch {
             val err = Translator.translate(t, d, status = {
@@ -163,6 +165,14 @@ fun NowPlayingScreen(onClose: () -> Unit, onSound: () -> Unit) {
             if (micOk && Prefs.showWave) SoundWave(playing, Modifier.fillMaxWidth().height(36.dp)) else Spacer(Modifier.height(12.dp))
             // seek bar
             val total = (if (dur > 0) dur else t.durationMs).coerceAtLeast(1)
+            if (t.isLive) {
+                Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Box(Modifier.clip(RoundedCornerShape(4.dp)).background(Color.White).padding(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text("LIVE", color = Black, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("  Internet radio", color = Gray, fontSize = 12.sp)
+                }
+            } else {
             Slider(
                 value = if (dragging) dragValue else (pos.toFloat() / total).coerceIn(0f, 1f),
                 onValueChange = { dragging = true; dragValue = it },
@@ -174,6 +184,7 @@ fun NowPlayingScreen(onClose: () -> Unit, onSound: () -> Unit) {
                 Text(Util.fmt(if (dragging) (dragValue * total).toLong() else pos), color = Gray, fontSize = 12.sp)
                 Spacer(Modifier.weight(1f))
                 Text(Util.fmt(total), color = Gray, fontSize = 12.sp)
+            }
             }
             // controls: evenly spaced
             Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
@@ -200,7 +211,7 @@ fun NowPlayingScreen(onClose: () -> Unit, onSound: () -> Unit) {
             // bottom actions
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
                 ActionChip(if (showLyrics) Icons.Filled.Album else Icons.Filled.Lyrics, if (showLyrics) "Cover" else "Lyrics", showLyrics) { showLyrics = !showLyrics }
-                ActionChip(Icons.Filled.Translate, if (translating) (trStatus ?: "Translating…") else "Arabic", translate) {
+                ActionChip(Icons.Filled.Translate, if (translating) (trStatus ?: "Translating…") else "Translate", translate) {
                     translate = !translate; Prefs.showTranslation = translate
                     if (translate) { showLyrics = true; if (doc == null) Toast.makeText(ctx, "No lyrics to translate yet", Toast.LENGTH_SHORT).show() }
                 }
@@ -293,9 +304,15 @@ private fun KaraokeList(doc: LyricsDoc, tr: Map<Int, String>, pos: Long, onSeek:
                         onSeek(line.words.getOrNull(idx)?.startMs ?: line.startMs)
                     },
                 )
+                if (line.arabic && Prefs.showFranco) {
+                    val franco = remember(line.text) { Franco.transliterate(line.text) }
+                    Text(franco, color = Color.White.copy(alpha = if (isActive) 0.85f else 0.5f), fontSize = 15.sp, fontStyle = FontStyle.Italic,
+                        style = TextStyle(textDirection = TextDirection.Ltr, textAlign = TextAlign.Start),
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp).clickable { onSeek(line.startMs) })
+                }
                 tr[i]?.let { ar ->
                     Text(ar, color = Gray.copy(alpha = if (isActive) 1f else 0.7f), fontSize = 16.sp,
-                        style = TextStyle(textDirection = TextDirection.Rtl, textAlign = TextAlign.Start),
+                        style = TextStyle(textDirection = TextDirection.Content, textAlign = TextAlign.Start),
                         modifier = Modifier.fillMaxWidth().padding(top = 2.dp).clickable { onSeek(line.startMs) })
                 }
             }

@@ -692,12 +692,24 @@ final class Player: ObservableObject {
         isPlaying = true
         updateNowPlaying()
         // artwork for the lock screen
-        if let art = t.info?.artworkURL, let u = URL(string: art) {
-            Task {
-                if let (d, _) = try? await URLSession.shared.data(from: u), let img = UIImage(data: d), self.current?.id == t.id {
-                    self.streamArtwork = img; self.updateNowPlaying()
-                }
+        Task {
+            let img = await RemoteArt.shared.load(t.info?.artworkURL) ?? Player.initialsCover(t)
+            if self.current?.id == t.id { self.streamArtwork = img; self.updateNowPlaying() }
+        }
+    }
+
+    /// Lock Screen cover when a stream has no image: the same colored initials tile the gallery shows.
+    static func initialsCover(_ t: Track) -> UIImage {
+        let size = CGSize(width: 600, height: 600)
+        return UIGraphicsImageRenderer(size: size).image { ctx in
+            let cols = melodiaTileColors(t.title).map { UIColor($0).cgColor }
+            if let g = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(), colors: cols as CFArray, locations: [0, 1]) {
+                ctx.cgContext.drawLinearGradient(g, start: .zero, end: CGPoint(x: 600, y: 600), options: [])
             }
+            let text = t.rootKey == "stream-live" ? melodiaInitials(t.title) : "♪"
+            let attr: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 200, weight: .bold), .foregroundColor: UIColor.white.withAlphaComponent(0.92)]
+            let s = (text as NSString).size(withAttributes: attr)
+            (text as NSString).draw(at: CGPoint(x: (600 - s.width) / 2, y: (600 - s.height) / 2), withAttributes: attr)
         }
     }
 
