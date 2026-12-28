@@ -16,6 +16,28 @@ jobs:
           X=$(ls -d /Applications/Xcode_*.app 2>/dev/null | sort -V | tail -1)
           if [ -n "$X" ]; then sudo xcode-select -s "$X"; fi
           xcodebuild -version
+      # HTDemucs model (~101 MB, AI karaoke) is not in git: take it from the v3.0.4 release IPA, cached between runs.
+      - name: Cache HTDemucs model
+        id: demucs-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/demucs
+          key: htdemucs-f32-v1
+      - name: Fetch HTDemucs model from v3.0.4 IPA
+        if: steps.demucs-cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/demucs" "$RUNNER_TEMP/v304"
+          curl -fL --retry 3 -o "$RUNNER_TEMP/v304.ipa" https://github.com/drjohnasaad/Melodia/releases/download/v3.0.4/Melodia-iOS.ipa
+          unzip -q "$RUNNER_TEMP/v304.ipa" 'Payload/*/HTDemucs_SourceSeparation_F32.mlpackage/*' -d "$RUNNER_TEMP/v304"
+          M=$(find "$RUNNER_TEMP/v304/Payload" -maxdepth 2 -type d -name HTDemucs_SourceSeparation_F32.mlpackage | head -1)
+          test -n "$M"
+          cp -R "$M" "$RUNNER_TEMP/demucs/"
+          rm -rf "$RUNNER_TEMP/v304" "$RUNNER_TEMP/v304.ipa"
+      - name: Check HTDemucs model
+        run: |
+          test -f "$RUNNER_TEMP/demucs/HTDemucs_SourceSeparation_F32.mlpackage/Manifest.json"
+          du -sh "$RUNNER_TEMP/demucs/HTDemucs_SourceSeparation_F32.mlpackage"
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Generate project
@@ -33,13 +55,15 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Melodia.app Payload/
+          # The app loads the raw .mlpackage from the bundle and compiles it on the phone (Separator.swift), as in the Linux builds.
+          cp -R "$RUNNER_TEMP/demucs/HTDemucs_SourceSeparation_F32.mlpackage" Payload/Melodia.app/
+          test -d Payload/Melodia.app/HTDemucs_SourceSeparation_F32.mlpackage
           zip -qry Melodia.ipa Payload
           ls -la Melodia.ipa
       - uses: actions/upload-artifact@v4
         with:
           name: Melodia-ipa
           path: Melodia.ipa
-      # CI builds don't bundle the HTDemucs model (AI karaoke); the published release IPAs are built with build-linux.sh.
       - name: Release
         uses: softprops/action-gh-release@v2
         with:

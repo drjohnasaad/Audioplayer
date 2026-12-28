@@ -2,6 +2,11 @@
 
 All versions were released between 26 and 27 December 2026. Versions before 3.0 were named AudioScribe. Builds were cross-compiled on Linux and are largely untested on devices. The Android app has its own changelog in [android/CHANGELOG.md](android/CHANGELOG.md).
 
+## 3.0.5 (build 20) (Dec 28, 2026)
+- **Built with Xcode 26 on GitHub Actions** (macOS runner) instead of the Linux cross-compile, so *Ask this episode* and *Talk mode* can use Apple's on-device Foundation Model on Apple Intelligence iPhones (iOS 26+, iPhone 15 Pro or newer). Other iPhones keep the transcript-search fallback.
+- The HTDemucs vocal separation model (AI karaoke) is still bundled: CI takes it from the v3.0.4 release IPA (cached, not in git) and copies the .mlpackage into the app, compiled on the phone on first use as before.
+- No feature changes otherwise. Unsigned IPA for sideloading; not tested on a device.
+
 ## 3.0.4 (build 19) (Dec 27, 2026)
 - **Ask this episode**: an Ask button in Now Playing (podcasts, audiobooks, long talks) and on every episode in Online › Podcasts opens a chat sheet: type or tap the mic (on-device speech recognition when the iPhone supports the language), quick chips *Summarize*, *Key points*, *What did they say about…*, answers as bubbles with tappable [mm:ss] times that jump the player (online episodes start streaming there), optional read-aloud with the system voices (Arabic voices for Arabic answers).
 - **Talk mode**: a big Talk button for a hands-free back-and-forth: the episode pauses, Melodia listens, answers aloud sentence by sentence while the answer is still being written, then listens a few seconds for a follow-up (the last two questions are kept as context). Say "continue", "resume" or "كمّل" (or stay silent) to go back to the episode; "stop" / "خلاص" ends without resuming. English and Arabic.
