@@ -22,7 +22,7 @@ struct OnlineView: View {
                 switch service {
                 case .free: FreeMusicGalleryView()
                 case .radio: RadioGalleryView()
-                case .podcasts: PodcastSearchView()
+                case .podcasts: PodcastGalleryView()
                 case .youtube: YouTubeView()
                 case .spotify: SpotifyView()
                 }
@@ -258,16 +258,25 @@ struct SpotifyTracks: View {
 
 // MARK: - Podcasts: search, download episodes for offline, then they're transcribed like any file
 
-struct PodcastShow: Identifiable, Decodable, Hashable {
+struct PodcastShow: Identifiable, Codable, Hashable {
     let collectionId: Int
     let collectionName: String
     let artistName: String?
     let feedUrl: String?
     let artworkUrl600: String?
+    // 3.0.6: genre details from iTunes (used for categories and "Similar podcasts")
+    var primaryGenreName: String? = nil
+    var genres: [String]? = nil
+    var genreIds: [String]? = nil
     var id: Int { collectionId }
+    static func == (a: PodcastShow, b: PodcastShow) -> Bool { a.collectionId == b.collectionId }
+    func hash(into h: inout Hasher) { h.combine(collectionId) }
+    var art: String? { artworkUrl600 }
+    var author: String { artistName ?? "" }
+    var genreText: String { ([primaryGenreName ?? ""] + (genres ?? [])).filter { !$0.isEmpty && $0 != "Podcasts" }.joined(separator: " ") }
 }
 
-struct Episode: Identifiable, Hashable {
+struct Episode: Identifiable, Hashable, Codable {
     let id: String
     let title: String
     let date: String
@@ -277,29 +286,42 @@ struct Episode: Identifiable, Hashable {
     var transcriptType: String = ""
     /// Show notes (description), plain text, used by Ask when there's no transcript yet.
     var notes: String = ""
+    /// 3.0.6: parsed pubDate and itunes:duration (seconds, 0 = unknown).
+    var pubDate: Date? = nil
+    var duration: Double = 0
+    /// A light copy for saving (no show notes).
+    var slim: Episode { var e = self; e.notes = ""; return e }
 }
 
 final class RSSParser: NSObject, XMLParserDelegate {
     var episodes: [Episode] = []
+    /// The channel's own description (used to find similar shows) and the next page of a paged feed (atom:link rel="next").
+    var channelDescription = ""
+    var nextPage: URL?
     private var inItem = false, text = "", title = "", date = "", guid = "", enclosure: URL?
-    private var transcripts: [(URL, String)] = [], notes = ""
+    private var transcripts: [(URL, String)] = [], notes = "", pub: Date?, dur: Double = 0
     func parser(_ parser: XMLParser, didStartElement name: String, namespaceURI: String?, qualifiedName: String?, attributes: [String: String] = [:]) {
-        if name == "item" { inItem = true; title = ""; date = ""; guid = ""; enclosure = nil; transcripts = []; notes = "" }
+        if name == "item" { inItem = true; title = ""; date = ""; guid = ""; enclosure = nil; transcripts = []; notes = ""; pub = nil; dur = 0 }
         if inItem, name == "enclosure", let u = attributes["url"], let url = URL(string: u) { enclosure = url }
         if inItem, name == "podcast:transcript" || name.hasSuffix(":transcript"), let u = attributes["url"], let url = URL(string: u) {
             transcripts.append((url, (attributes["type"] ?? "").lowercased()))
         }
+        if !inItem, name == "atom:link" || name == "link", attributes["rel"] == "next", let h = attributes["href"], let u = URL(string: h) { nextPage = u }
         text = ""
     }
     func parser(_ parser: XMLParser, foundCharacters string: String) { text += string }
     func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) { text += String(data: CDATABlock, encoding: .utf8) ?? "" }
     func parser(_ parser: XMLParser, didEndElement name: String, namespaceURI: String?, qualifiedName: String?) {
-        guard inItem else { return }
         let v = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard inItem else {
+            if (name == "description" || name == "itunes:summary"), channelDescription.isEmpty { channelDescription = String(AskText.plain(v).prefix(1500)) }
+            return
+        }
         switch name {
         case "title": if title.isEmpty { title = v }
-        case "pubDate": date = String(v.prefix(16))
+        case "pubDate": date = String(v.prefix(16)); pub = PodcastDates.parse(v)
         case "guid": guid = v
+        case "itunes:duration": dur = PodcastDates.duration(v)
         case "description", "itunes:summary", "content:encoded":
             let plain = AskText.plain(v)
             if plain.count > notes.count { notes = String(plain.prefix(6000)) }
@@ -310,10 +332,27 @@ final class RSSParser: NSObject, XMLParserDelegate {
                 func rank(_ t: String) -> Int { t.contains("vtt") ? 0 : t.contains("srt") || t.contains("subrip") ? 1 : t.contains("json") ? 2 : 3 }
                 let best = transcripts.sorted { rank($0.1) < rank($1.1) }.first
                 episodes.append(Episode(id: guid.isEmpty ? e.absoluteString : guid, title: title, date: date, audioURL: e,
-                                        transcriptURL: best?.0, transcriptType: best?.1 ?? "", notes: notes))
+                                        transcriptURL: best?.0, transcriptType: best?.1 ?? "", notes: notes, pubDate: pub, duration: dur))
             }
         default: break
         }
+    }
+}
+
+enum PodcastDates {
+    private static let formats = ["EEE, dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm:ss zzz", "dd MMM yyyy HH:mm:ss Z", "EEE, dd MMM yyyy HH:mm Z",
+                                  "EEE, d MMM yyyy HH:mm:ss Z", "yyyy-MM-dd'T'HH:mm:ssZ", "EEE, dd MMM yyyy"]
+    private static let formatters: [DateFormatter] = formats.map { f in
+        let d = DateFormatter(); d.locale = Locale(identifier: "en_US_POSIX"); d.dateFormat = f; return d
+    }
+    static func parse(_ s: String) -> Date? {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        for f in formatters { if let d = f.date(from: t) { return d } }
+        return nil
+    }
+    static func duration(_ s: String) -> Double {
+        let p = s.trimmingCharacters(in: .whitespaces).split(separator: ":").compactMap { Double($0) }
+        switch p.count { case 3: return p[0] * 3600 + p[1] * 60 + p[2]; case 2: return p[0] * 60 + p[1]; case 1: return p[0]; default: return 0 }
     }
 }
 
@@ -342,10 +381,15 @@ final class Downloads: ObservableObject {
                 try? FileManager.default.removeItem(at: dest)
                 try FileManager.default.moveItem(at: tmp, to: dest)
                 EpisodeMeta.save(fileName: dest.lastPathComponent, episode: ep)
+                PodcastStore.shared.registerDownload(fileName: dest.lastPathComponent, episode: ep, show: show)
                 progress[ep.id] = nil
                 done.insert(ep.id)
                 UserDefaults.standard.set(Array(done), forKey: "downloadedEpisodes")
                 await Library.shared.scan()
+                // a published, timed transcript becomes the episode's lyrics right away (no need to transcribe)
+                if let t = Library.shared.tracks.first(where: { ($0.location as NSString).lastPathComponent == dest.lastPathComponent }) {
+                    EpisodeLyrics.shared.attach(t)
+                }
             } catch {
                 progress[ep.id] = nil
             }
@@ -354,124 +398,6 @@ final class Downloads: ObservableObject {
 
     static func safe(_ s: String) -> String {
         String(s.map { "/\\:?*\"<>|".contains($0) ? "-" : $0 }.prefix(80)).trimmingCharacters(in: .whitespaces)
-    }
-}
-
-struct PodcastSearchView: View {
-    @State private var query = ""
-    @State private var shows: [PodcastShow] = []
-    @State private var searching = false
-
-    var body: some View {
-        List {
-            Section {
-                HStack {
-                    TextField("Search podcasts (English or عربي)", text: $query).onSubmit { Task { await search() } }
-                    if searching { ProgressView() }
-                }
-            } footer: { Text("Downloaded episodes play offline and get live captions.") }
-            ForEach(shows) { s in
-                NavigationLink { EpisodesView(show: s) } label: {
-                    HStack(spacing: 12) {
-                        AsyncImage(url: URL(string: s.artworkUrl600 ?? "")) { $0.resizable().scaledToFill() } placeholder: { Color.purple.opacity(0.3) }
-                            .frame(width: 56, height: 56).clipShape(RoundedRectangle(cornerRadius: 8))
-                        VStack(alignment: .leading) {
-                            Text(s.collectionName).lineLimit(2)
-                            Text(s.artistName ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                    }
-                }
-            }
-            Color.clear.frame(height: 60).listRowSeparator(.hidden)
-        }
-        .listStyle(.insetGrouped)
-    }
-
-    func search() async {
-        let q = query.trimmingCharacters(in: .whitespaces)
-        guard !q.isEmpty, var c = URLComponents(string: "https://itunes.apple.com/search") else { return }
-        searching = true; defer { searching = false }
-        c.queryItems = [.init(name: "term", value: q), .init(name: "media", value: "podcast"), .init(name: "limit", value: "25"),
-                        .init(name: "country", value: Transcriber.looksArabic(q) ? "eg" : "us")]
-        struct R: Decodable { let results: [PodcastShow] }
-        guard let url = c.url, let (d, _) = try? await URLSession.shared.data(from: url),
-              let r = try? JSONDecoder().decode(R.self, from: d) else { return }
-        shows = r.results.filter { $0.feedUrl != nil }
-    }
-}
-
-struct EpisodesView: View {
-    let show: PodcastShow
-    @State private var episodes: [Episode] = []
-    @State private var loading = true
-    @State private var asking: Episode?
-    @ObservedObject private var dl = Downloads.shared
-    @ObservedObject private var player = Player.shared
-
-    static func streamID(_ ep: Episode) -> String { "stream-podcast-" + ep.id }
-
-    /// Tap an episode to stream it right away (the rest of the list follows as the queue).
-    private func playEpisode(_ ep: Episode) {
-        let art = show.artworkUrl600
-        let tracks: [Track] = episodes.map { e in
-            var t = Track(id: Self.streamID(e), source: .files, title: e.title, artist: show.artistName ?? show.collectionName,
-                          album: show.collectionName, genre: "Podcast", duration: 0, location: e.audioURL.absoluteString,
-                          rootKey: "stream", persistentID: nil, addedAt: Date())
-            t.theme = "Talks & Podcasts"
-            var i = SongInfo(); i.artworkURL = art; i.sourceName = show.collectionName; i.onlineChecked = true
-            t.info = i
-            t.transcriptState = .done
-            return t
-        }
-        guard let i = episodes.firstIndex(of: ep) else { return }
-        player.playStream(tracks, startAt: i)
-    }
-
-    var body: some View {
-        List {
-            if loading { ProgressView() }
-            ForEach(episodes) { ep in
-                HStack {
-                    Button { playEpisode(ep) } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: player.current?.id == Self.streamID(ep) && player.isPlaying ? "speaker.wave.2.fill" : "play.circle.fill")
-                                .font(.title2).foregroundStyle(.white)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(ep.title).lineLimit(2)
-                                Text(ep.date).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 0)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Play \(ep.title)")
-                    Button { asking = ep } label: { Image(systemName: "bubble.left.and.text.bubble.right").font(.title3) }
-                        .buttonStyle(.borderless).accessibilityLabel("Ask this episode")
-                    if dl.done.contains(ep.id) {
-                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.white)
-                    } else if let p = dl.progress[ep.id] {
-                        ProgressView(value: p).frame(width: 44)
-                    } else {
-                        Button { dl.download(ep, show: show) } label: { Image(systemName: "arrow.down.circle").font(.title2) }
-                            .buttonStyle(.borderless)
-                    }
-                }
-            }
-            Color.clear.frame(height: 60).listRowSeparator(.hidden)
-        }
-        .listStyle(.plain)
-        .navigationTitle(show.collectionName)
-        .sheet(item: $asking) { ep in AskEpisodeSheet(target: AskTarget.online(ep, show: show), onlineURL: ep.audioURL.absoluteString) }
-        .task {
-            defer { loading = false }
-            guard let f = show.feedUrl, let url = URL(string: f), let (d, _) = try? await URLSession.shared.data(from: url) else { return }
-            let p = RSSParser()
-            let x = XMLParser(data: d)
-            x.delegate = p
-            x.parse()
-            episodes = Array(p.episodes.prefix(100))
-        }
     }
 }
 

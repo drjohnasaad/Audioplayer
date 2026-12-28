@@ -173,6 +173,18 @@ final class Transcriber: ObservableObject {
         Task { await runQueue() }
     }
 
+    /// A downloaded podcast episode with a published, timed transcript: use it as the lyrics and skip speech transcription.
+    func adoptPublished(_ id: String, lines: [TranscriptSegment], arabic: Bool) {
+        guard !lines.isEmpty else { return }
+        queue.removeAll { $0 == id }
+        if currentTrackID == id { cancelCurrent = true }
+        Library.shared.update(id) {
+            $0.words = nil; $0.transcript = lines; $0.translation = nil; $0.translationEN = nil; $0.syncAnchors = nil; $0.lyricsOffset = nil
+            $0.transcriptLanguage = arabic ? Self.arabicLocale : "en-US"
+            $0.captionSource = "published"; $0.transcriptState = .done; $0.transcriptVersion = 6; $0.doneChunks = nil
+        }
+    }
+
     /// Called when the user starts playing a track: it jumps the line.
     func prioritize(_ id: String) {
         guard let t = Library.shared.track(id), t.transcriptState != .done else { return }
@@ -213,7 +225,7 @@ final class Transcriber: ObservableObject {
             do {
                 let finished = try await transcribe(id)
                 if !finished { // interrupted by a higher-priority track; keep partial words
-                    Library.shared.update(id) { $0.transcriptState = .queued }
+                    Library.shared.update(id) { if $0.captionSource != "published" { $0.transcriptState = .queued } }
                     continue
                 }
                 // Songs with no lyrics found by name: look up the lines we heard, then use real lyrics if found.
@@ -227,6 +239,7 @@ final class Transcriber: ObservableObject {
                         }
                     }
                 }
+                if Library.shared.track(id)?.captionSource == "published" { continue }
                 Library.shared.update(id) {
                     $0.transcriptState = .done
                     $0.captionSource = "speech"
@@ -379,6 +392,7 @@ final class Transcriber: ObservableObject {
                     completed += 1
                     progress = Double(completed) / Double(totalChunks)
                     Library.shared.update(id) { t in
+                        guard t.captionSource != "published" else { return }
                         var all = (t.words ?? []).filter { $0.start < s - 0.05 || $0.start >= s + cs - 0.05 }
                         all += words.map { TranscriptSegment(start: $0.start, duration: $0.duration, text: $0.text) }
                         all.sort { $0.start < $1.start }

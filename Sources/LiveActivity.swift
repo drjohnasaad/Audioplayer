@@ -94,9 +94,10 @@ final class LiveActivityManager {
 
     private func tick(force: Bool) {
         let p = Player.shared
-        guard let cur = p.current, let track = Library.shared.track(cur.id) ?? (cur.rootKey?.hasPrefix("stream") == true ? cur : nil) else {
+        guard let cur = p.current, let found = Library.shared.track(cur.id) ?? (cur.rootKey?.hasPrefix("stream") == true ? cur : nil) else {
             endSoon(); return
         }
+        let track = EpisodeLyrics.shared.display(found)   // streamed episodes: their transcript as the lyric line
         let idx = lineIndex(track, time: p.time)
         updateWidget(track, p, lineIndex: idx ?? -1, force: force)
         guard #available(iOS 16.1, *), Self.enabled else { return }

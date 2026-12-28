@@ -140,7 +140,7 @@ struct LibraryView: View {
         NavigationStack {
             VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Picker("Library", selection: $libTab) { Text("Songs").tag(0); Text("Downloads").tag(1); Text("Audiobooks").tag(2) }
+                Picker("Library", selection: $libTab) { Text("Songs").tag(0); Text("Downloads").tag(1); Text("Audiobooks").tag(2); Text("Podcasts").tag(3) }
                     .pickerStyle(.segmented)
                 OfflineQuickToggle()
             }
@@ -149,6 +149,8 @@ struct LibraryView: View {
                 DownloadsList()
             } else if libTab == 2 {
                 AudiobooksView()
+            } else if libTab == 3 {
+                LibraryPodcastsView()
             } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {

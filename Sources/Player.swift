@@ -201,7 +201,7 @@ final class Player: ObservableObject {
         index = queue.firstIndex(where: { $0.id == track.id }) ?? 0
         if shuffle, let i = queue.firstIndex(where: { $0.id == track.id }) { queue.swapAt(0, i); index = 0 }
         if KidsMode.shared.enabled { queue = queue.filter { Library.shared.track($0.id)?.kidsOK == true }; index = queue.firstIndex(where: { $0.id == track.id }) ?? 0 }
-        load(startAt: startAt ?? Library.shared.track(track.id)?.resumeAt ?? 0)
+        load(startAt: startAt ?? Library.shared.track(track.id)?.resumeAt ?? PodcastStore.shared.resume(for: track) ?? 0)
     }
 
     // MARK: Speed (pitch kept)
@@ -266,6 +266,7 @@ final class Player: ObservableObject {
         let t = time
         let keep = t > 10 && t < duration - 10
         Library.shared.update(c.id) { $0.resumeAt = keep ? t : nil }
+        PodcastStore.shared.note(c, time: t, duration: duration, force: force)
     }
 
     /// On launch: put the last song back in the mini player, paused where it stopped.
@@ -286,6 +287,7 @@ final class Player: ObservableObject {
         if current?.id != track.id { clearLoop() }
         clearTransition()
         current = track
+        EpisodeLyrics.shared.attach(track)
         if autoplay { Library.shared.update(track.id) { $0.lastPlayedAt = Date(); $0.playCount = ($0.playCount ?? 0) + 1 } }
         restoreRate(for: track)
         UserDefaults.standard.set(track.id, forKey: "lastTrackID")
@@ -501,7 +503,7 @@ final class Player: ObservableObject {
     func pause() {
         guard current != nil, isPlaying else { return }
         if VideoMode.shared.active { VideoMode.shared.pause(); isPlaying = false; savePosition(force: true); updateNowPlaying(); return }
-        if streaming { avp?.pause(); isPlaying = false; updateNowPlaying(); return }
+        if streaming { avp?.pause(); isPlaying = false; PodcastStore.shared.note(current, time: time, duration: duration, force: true); updateNowPlaying(); return }
         tick()
         engine.pause()
         isPlaying = false
@@ -578,7 +580,7 @@ final class Player: ObservableObject {
     }
 
     private func trackEnded() {
-        if let c = current { Library.shared.update(c.id) { $0.resumeAt = nil } }
+        if let c = current { Library.shared.update(c.id) { $0.resumeAt = nil }; PodcastStore.shared.finished(c) }
         time = 0
         if repeatOne { startFrom(0, play: true); return }
         if loopOn, let a = loopA { startFrom(a, play: true); return }
@@ -637,6 +639,7 @@ final class Player: ObservableObject {
 
     private func startStream(at i: Int) {
         guard streamQueue.indices.contains(i), let url = URL(string: streamQueue[i].location) else { return }
+        if streaming { PodcastStore.shared.note(current, time: time, duration: duration, force: true) }   // where the last episode stopped
         if VideoMode.shared.active { VideoMode.shared.stop() }
         if current != nil && !streaming { savePosition(force: true) }
         // stop the engine path
@@ -672,7 +675,10 @@ final class Player: ObservableObject {
                 let me = Player.shared
                 guard me.streaming, let p = me.avp else { return }
                 me.time = tm.seconds.isFinite ? tm.seconds : 0
-                if Int(me.time * 2) % 10 == 0 { AudiobookResume.note(me.current, time: me.time, index: me.streamIndex) }   // resume per book
+                if Int(me.time * 2) % 10 == 0 {
+                    AudiobookResume.note(me.current, time: me.time, index: me.streamIndex)   // resume per book
+                    PodcastStore.shared.note(me.current, time: me.time, duration: me.duration)   // resume per episode
+                }
                 if let d = p.currentItem?.duration.seconds, d.isFinite, d > 0, abs(d - me.duration) > 0.5 {
                     me.duration = d; me.updateNowPlaying()
                 }
@@ -686,13 +692,18 @@ final class Player: ObservableObject {
             Task { @MainActor in
                 let me = Player.shared
                 if me.repeatOne { me.seek(0); me.avp?.play(); return }
+                PodcastStore.shared.finished(me.current)
                 if me.streamQueue.count > 1, me.streamIndex + 1 < me.streamQueue.count { me.startStream(at: me.streamIndex + 1) }
                 else { me.isPlaying = false; me.updateNowPlaying() }
             }
         }
+        if t.id.hasPrefix("stream-podcast-"), let r = PodcastStore.shared.resume(for: t) {   // continue listening
+            p.seek(to: CMTime(seconds: r, preferredTimescale: 600)); time = r
+        }
         p.playImmediately(atRate: isLive ? 1 : rate)
         isPlaying = true
         updateNowPlaying()
+        if t.id.hasPrefix("stream-podcast-") { EpisodeLyrics.shared.attach(t) }
         // artwork for the lock screen
         Task {
             let img = await RemoteArt.shared.load(t.info?.artworkURL) ?? Player.initialsCover(t)
@@ -724,6 +735,9 @@ final class Player: ObservableObject {
         if streaming { streaming = false; isLive = false }
         if !keepQueue { streamQueue = [] }
     }
+
+    /// A streamed episode's transcript arrived: redraw Now Playing / Lock Screen.
+    func lyricsChanged() { objectWillChange.send(); updateNowPlaying() }
 
     func refreshCurrent() {
         if let c = current, let fresh = Library.shared.track(c.id) { current = fresh; updateNowPlaying() }

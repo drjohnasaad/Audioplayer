@@ -5,6 +5,7 @@ import AVKit
 struct MiniPlayer: View {
     @EnvironmentObject var player: Player
     @EnvironmentObject var library: Library
+    @ObservedObject private var epLyrics = EpisodeLyrics.shared
 
     var body: some View {
         if let t = player.current {
@@ -13,7 +14,7 @@ struct MiniPlayer: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(t.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                         .accessibilityLabel("Now playing: \(t.title)")
-                    if let line = currentLine(library.track(t.id) ?? t, time: player.time) {
+                    if let line = currentLine(epLyrics.display(library.track(t.id) ?? t), time: player.time) {
                         Text(line).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     } else {
                         Text(t.displayArtist).font(.caption).foregroundStyle(.secondary).lineLimit(1)
@@ -58,8 +59,11 @@ struct NowPlayingView: View {
     @State private var addingBookmark = false
     @State private var bookmarkNote = ""
     @ObservedObject private var video = VideoMode.shared
+    @ObservedObject private var epLyrics = EpisodeLyrics.shared
+    @ObservedObject private var podcasts = PodcastStore.shared
+    @State private var allEpisodesShow: PodcastShow?
 
-    var track: Track? { player.current.flatMap { library.track($0.id) } ?? player.current }
+    var track: Track? { (player.current.flatMap { library.track($0.id) } ?? player.current).map { epLyrics.display($0) } }
 
     var body: some View {
         if let t = track {
@@ -102,6 +106,13 @@ struct NowPlayingView: View {
                                 .frame(width: 44, height: 44)
                         }
                         .accessibilityLabel(t.favorite == true ? "Remove from Favorites" : "Add to Favorites")
+                        if let pod = podcasts.context(for: t) {
+                            Button { podcasts.toggleBookmark(pod) } label: {
+                                Image(systemName: podcasts.isBookmarked(pod.ep.id) ? "star.fill" : "star")
+                                    .font(.system(size: 24, weight: .semibold)).frame(width: 40, height: 44)
+                            }
+                            .accessibilityLabel(podcasts.isBookmarked(pod.ep.id) ? "Remove episode bookmark" : "Bookmark episode")
+                        }
                         if !KidsMode.shared.enabled {
                         Menu { TrackMenu(track: t) } label: {
                             Image(systemName: "ellipsis.circle.fill").font(.title2).symbolRenderingMode(.hierarchical)
@@ -207,6 +218,9 @@ struct NowPlayingView: View {
                         AirPlayButton().frame(width: 30, height: 30).accessibilityLabel("AirPlay")
                         Spacer()
                         Menu {
+                            if let pod = podcasts.context(for: t) {
+                                Button { allEpisodesShow = pod.show } label: { Label("All Episodes · Previous Episodes", systemImage: "list.number") }
+                            }
                             if !KidsMode.shared.enabled {
                                 Button { SheetRouter.shared.show(.info(t.id)) } label: { Label("Song Info", systemImage: "info.circle") }
                                 Button { bookmarkNote = ""; addingBookmark = true } label: { Label("Add Bookmark at \(fmtTime(player.time))", systemImage: "bookmark") }
@@ -267,6 +281,7 @@ struct NowPlayingView: View {
                 VideoScreen().environmentObject(player)
             }
             .sheet(isPresented: $showLyricsText) { LyricsTextSheet(track: t) }
+            .sheet(item: $allEpisodesShow) { show in AllEpisodesSheet(show: show).environmentObject(player).environmentObject(library) }
             .modifier(RoutedSheets(inNowPlaying: true))
             .alert("Add Bookmark", isPresented: $addingBookmark) {
                 TextField("Note (optional)", text: $bookmarkNote)
@@ -461,6 +476,8 @@ struct TranscriptView: View {
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 }
+            } else if track.id.hasPrefix("stream-podcast-") {
+                EpisodeLyricsPlaceholder(track: track)
             } else {
                 switch track.transcriptState {
                 case .done:

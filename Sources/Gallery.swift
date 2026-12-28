@@ -81,6 +81,8 @@ struct RemoteArtView: View {
     var size: CGFloat
     var corner: CGFloat = 8
     var logo = false
+    /// Cover art whose fallback tile shows the name's initials (podcasts) instead of a note.
+    var initials = false
     @State private var image: UIImage?
 
     var body: some View {
@@ -94,7 +96,7 @@ struct RemoteArtView: View {
                 }
             } else {
                 LinearGradient(colors: melodiaTileColors(name), startPoint: .topLeading, endPoint: .bottomTrailing)
-                if logo {
+                if logo || initials {
                     Text(melodiaInitials(name)).font(.system(size: size * 0.3, weight: .bold)).foregroundStyle(.white.opacity(0.92))
                 } else {
                     Image(systemName: "music.note").font(.system(size: size * 0.32, weight: .medium)).foregroundStyle(.white.opacity(0.85))
