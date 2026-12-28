@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -420,6 +421,7 @@ fun SettingsScreen(onSound: () -> Unit) {
                 Toast.makeText(ctx, "Lyrics cache cleared", Toast.LENGTH_SHORT).show()
             }
             SettingRow(Icons.AutoMirrored.Filled.Send, "Join the Melodia Community", "Telegram: news, tips and feedback") { Community.open(ctx, Community.TELEGRAM) }
+            CoffeeRow { Community.open(ctx, Community.COFFEE) }
             if (Community.WHATSAPP.isNotBlank()) SettingRow(Icons.Filled.Campaign, "Melodia on WhatsApp", "WhatsApp Channel") { Community.open(ctx, Community.WHATSAPP) }
             SettingRow(Icons.Filled.Info, "About", "Melodia for Android ${BuildConfig.VERSION_NAME} • lyrics: LRCLIB • covers: iTunes, Deezer • radio: Radio Browser") {}
         }
@@ -435,6 +437,19 @@ private fun SettingRow(icon: androidx.compose.ui.graphics.vector.ImageVector, ti
             Text(title, color = Color.White)
             Text(sub, color = Gray, fontSize = 12.sp)
         }
+    }
+}
+
+/** Settings › "☕ Buy me a coffee" (PayPal tip link). */
+@Composable
+private fun CoffeeRow(onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("☕", fontSize = 20.sp, modifier = Modifier.width(24.dp))
+        Column(Modifier.weight(1f).padding(start = 16.dp)) {
+            Text("Buy me a coffee", color = Color.White)
+            Text(Community.COFFEE_LINE, color = Gray, fontSize = 12.sp)
+        }
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, null, tint = Gray, modifier = Modifier.size(18.dp))
     }
 }
 

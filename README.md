@@ -7,7 +7,7 @@
 This repository (`github.com/drjohnasaad/Melodia`, formerly `Audioplayer`) holds the **iOS app at the root** and the **Android app in [`android/`](android/)**.
 
 - Language: Swift 5 / SwiftUI, iOS 16.1+
-- App version: **3.0.2 (build 17)** · Android **1.3**
+- App version: **3.0.3 (build 18)** · Android **1.3.1**
 - Bundle ID (kept from the app's first versions so existing installs update in place): `com.johnsaad.audioscribe`, widget `com.johnsaad.audioscribe.widget`, App Group `group.com.johnsaad.audioscribe`; URL schemes `melodia://` and `audioscribe://`
 - License: [MIT](LICENSE)
 
@@ -25,6 +25,15 @@ Taken on an iPhone running Melodia 3.0.
 | Settings: live captions and Live Lyrics | Settings: crossfade, gapless, lyrics display | Settings: moods, tools, Kids Mode | Settings: sound, artwork, library |
 
 > Join the Melodia community on Telegram: **[t.me/melodiaplayer](https://t.me/melodiaplayer)** (news, tips, feedback).
+
+## New in 3.0.3 (iPhone) and Android 1.3.1
+
+| Change | What it does |
+|---|---|
+| **☕ Buy me a coffee** | Settings › About & Community (iPhone) and Settings (Android) have a "Buy me a coffee" row next to the Telegram community link, and the one-time community card has a small coffee chip. It opens a PayPal tip link in the browser or the PayPal app. Melodia stays free; tips are optional. |
+| **Android tabs** | All six bottom tabs (Library, Search, Free, Radio, Podcasts, Settings) use short labels that fit 360 dp phones and large system font sizes. |
+
+> Melodia is free. If you enjoy it, a coffee keeps it going: [paypal.com/qrcodes/p2pqrc/4RE9FRJ4HG8CC](https://www.paypal.com/qrcodes/p2pqrc/4RE9FRJ4HG8CC)
 
 ## New in 3.0.2 (iPhone) and Android 1.3
 

@@ -2,7 +2,7 @@
 
 # Melodia for Android
 
-> **Android 1.3** (`Melodia-android.apk`): Free Music and Radio galleries, Android Auto, in-app updates. The package name `com.audioscribe.app` and the signing key are unchanged, so it installs over 1.1 / 1.2 / 1.2.1 in place.
+> **Android 1.3.1** (`Melodia-android.apk`): "Buy me a coffee" tip link and bottom-bar labels that fit narrow phones. 1.3 added Free Music and Radio galleries, Android Auto, in-app updates. The package name `com.audioscribe.app` and the signing key are unchanged, so it installs over 1.1 / 1.2 / 1.2.1 / 1.3 in place.
 >
 > Join the community on Telegram: **[t.me/melodiaplayer](https://t.me/melodiaplayer)** (news, tips, feedback).
 
@@ -12,7 +12,7 @@ This folder is **`Audioplayer/android`** in the repository [`github.com/drjohnas
 
 - Kotlin + Jetpack Compose (Material 3), package `com.audioscribe.app`
 - **Android 8.0 (API 26) or newer**; targets API 34
-- Version 1.3 (versionCode 5)
+- Version 1.3.1 (versionCode 6)
 - License: [MIT](LICENSE)
 
 > **Status:** the APK was built on a Linux host and has had **little or no testing on real devices**. Expect rough edges.

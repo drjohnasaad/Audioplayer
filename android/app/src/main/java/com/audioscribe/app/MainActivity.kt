@@ -53,10 +53,11 @@ private val scheme = darkColorScheme(
     error = Color(0xFFCF6679),
 )
 
-enum class Tab(val label: String, val icon: ImageVector, val iconOn: ImageVector) {
+/** All six tabs are always shown (no flags or first-run gating). Short labels so they fit 360 dp phones; [title] is read by TalkBack. */
+enum class Tab(val label: String, val icon: ImageVector, val iconOn: ImageVector, val title: String = label) {
     Library("Library", Icons.Outlined.LibraryMusic, Icons.Filled.LibraryMusic),
     Search("Search", Icons.Outlined.Search, Icons.Filled.Search),
-    Free("Free Music", Icons.Outlined.Album, Icons.Filled.Album),
+    Free("Free", Icons.Outlined.Album, Icons.Filled.Album, "Free Music"),
     Radio("Radio", Icons.Outlined.Radio, Icons.Filled.Radio),
     Online("Podcasts", Icons.Outlined.Podcasts, Icons.Filled.Podcasts),
     Settings("Settings", Icons.Outlined.Settings, Icons.Filled.Settings),
@@ -146,12 +147,16 @@ fun AppRoot() {
             bottomBar = {
                 Column(Modifier.background(Black)) {
                     if (current != null) MiniPlayer(onOpen = { playerOpen = true })
+                    // Labels keep a fixed size even with a large system font, so six tabs fit side by side on a 360 dp phone.
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val labelSize = (10f / maxOf(1f, density.fontScale)).coerceAtLeast(8.5f).sp
                     NavigationBar(containerColor = Black, tonalElevation = 0.dp) {
                         Tab.entries.forEach { t ->
                             NavigationBarItem(
                                 selected = tab == t, onClick = { tab = t; album = null; recentOpen = false; favOpen = false },
-                                icon = { Icon(if (tab == t) t.iconOn else t.icon, t.label) },
-                                label = { Text(t.label, fontSize = 10.sp, maxLines = 1, softWrap = false) }, alwaysShowLabel = true,
+                                icon = { Icon(if (tab == t) t.iconOn else t.icon, t.title) },
+                                label = { Text(t.label, fontSize = labelSize, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Clip) },
+                                alwaysShowLabel = true,
                                 colors = NavigationBarItemDefaults.colors(
                                     selectedIconColor = Color.White, selectedTextColor = Color.White,
                                     unselectedIconColor = DimGray, unselectedTextColor = DimGray, indicatorColor = Surface2,

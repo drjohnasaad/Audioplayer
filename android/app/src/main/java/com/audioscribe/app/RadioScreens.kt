@@ -78,7 +78,7 @@ private fun RadioHome(onOpen: (StationList) -> Unit) {
     var region by rememberSaveable { mutableStateOf(Radio.Region.Egypt) }
 
     LaunchedEffect(Unit) {
-        coroutineScope { shelfDefs.filter { it.first !in RadioCache.shelves }.forEach { (t, load) -> async { RadioCache.shelves[t] = load() } } }
+        coroutineScope { shelfDefs.filter { it.first !in RadioCache.shelves }.forEach { (t, load) -> async { RadioCache.shelves[t] = try { load() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (_: Exception) { emptyList() } } } }
     }
 
     LazyColumn(Modifier.fillMaxSize().background(Black)) {

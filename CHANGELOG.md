@@ -2,6 +2,9 @@
 
 All versions were released between 26 and 27 December 2026. Versions before 3.0 were named AudioScribe. Builds were cross-compiled on Linux and are largely untested on devices. The Android app has its own changelog in [android/CHANGELOG.md](android/CHANGELOG.md).
 
+## 3.0.3 (build 18) (Dec 27, 2026)
+- **☕ Buy me a coffee**: Settings › About & Community has a "Buy me a coffee" row under the Telegram link ("Melodia is free. If you enjoy it, a coffee keeps it going."), and the one-time community card on Home has a small coffee chip. Both open the PayPal tip link (`Community.coffee`) with `openURL`, so Safari or the PayPal app handles it. White on dark, no new colors.
+
 ## 3.0.2 (build 17) (Dec 27, 2026)
 - **Free Music gallery**: horizontal shelves of 150 pt rounded cover tiles (title + artist), search across Internet Archive, ccMixter and LibriVox, `FmCollectionView` with big header art, Play / Shuffle and the track list. Archive shelves sorted by downloads.
 - **Album art fix**: stream tracks had no `artworkFile`, so `ArtworkView` (mini player, Now Playing) showed the theme placeholder and `StreamArt` used uncached `AsyncImage`. New `RemoteArt` loader (NSCache + Caches/remote-art); `ArtworkView` falls back to the catalog cover for streams; the Lock Screen uses the same cache, or an initials tile. Saved downloads store the catalog cover via `Artwork.setCatalog` (source `catalog`, never replaced by a name search).

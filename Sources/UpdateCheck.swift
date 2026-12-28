@@ -5,6 +5,9 @@ enum Community {
     static let telegram = URL(string: "https://t.me/melodiaplayer")!
     /// WhatsApp Channel: empty until provided; nothing is shown while empty.
     static let whatsapp = ""
+    /// "Buy me a coffee" tip (PayPal QR link). Opens in Safari or the PayPal app.
+    static let coffee = URL(string: "https://www.paypal.com/qrcodes/p2pqrc/4RE9FRJ4HG8CC")!
+    static let coffeeLine = "Melodia is free. If you enjoy it, a coffee keeps it going."
     static var version: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0" }
 }
 
@@ -25,9 +28,20 @@ struct CommunityCard: View {
                     .buttonStyle(.borderless).accessibilityLabel("Dismiss")
             }
             .padding(12)
-            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
             .contentShape(Rectangle())
             .onTapGesture { seen = Community.version; openURL(Community.telegram) }
+            .overlay(alignment: .bottomTrailing) {
+                Button { openURL(Community.coffee) } label: {
+                    Text("☕ Buy me a coffee").font(.caption2.weight(.semibold)).foregroundStyle(.white)
+                        .padding(.horizontal, 10).padding(.vertical, 5)
+                        .background(Capsule().strokeBorder(.white.opacity(0.6), lineWidth: 1))
+                }
+                .buttonStyle(.borderless).padding(.trailing, 12).padding(.bottom, 8)
+                .accessibilityLabel("Buy me a coffee")
+                .accessibilityHint(Community.coffeeLine)
+            }
+            .padding(.bottom, 22)
+            .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Theme.card))
             .padding(.horizontal)
         }
     }
@@ -106,12 +120,24 @@ struct AboutCommunitySection: View {
         Section {
             Button { UpdateChecker.shared.check(manual: true) } label: { Label("Check for Updates", systemImage: "arrow.down.app") }
             Button { openURL(Community.telegram) } label: { Label("Join the Melodia Community", systemImage: "paperplane.fill") }
+            Button { openURL(Community.coffee) } label: {
+                HStack(spacing: 12) {
+                    Text("☕").font(.title3).frame(width: 28)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Buy me a coffee").foregroundStyle(.white)
+                        Text(Community.coffeeLine).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Image(systemName: "arrow.up.right").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityLabel("Buy me a coffee. \(Community.coffeeLine)")
             if !Community.whatsapp.isEmpty, let u = URL(string: Community.whatsapp) {
                 Button { openURL(u) } label: { Label("Melodia on WhatsApp", systemImage: "megaphone.fill") }
             }
             LabeledContent { Text(Community.version) } label: { Label("Version", systemImage: "info.circle") }
         } header: { Label("About & Community", systemImage: "person.3.fill") } footer: {
-            Text("Melodia checks GitHub for a new version once a day. Telegram: t.me/melodiaplayer")
+            Text("Melodia checks GitHub for a new version once a day. Telegram: t.me/melodiaplayer. Tips go through PayPal and are optional.")
         }
     }
 }

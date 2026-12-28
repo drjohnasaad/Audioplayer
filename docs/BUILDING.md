@@ -82,7 +82,7 @@ Requirements: macOS with Xcode 15 or newer, [XcodeGen](https://github.com/yonask
    ```
    `project.yml` sets `CODE_SIGNING_ALLOWED: NO`. To run from Xcode on your own device, turn signing back on for both targets and pick your team.
 
-5. **Versions.** `project.yml` and the Linux packager both say **3.0 (15)**.
+5. **Versions.** `project.yml` and the Linux packager both say **3.0.3 (18)**.
 
 6. **App Shortcuts.** Xcode runs `appintentsmetadataprocessor`, so Xcode builds list Melodia's App Intents in the Shortcuts app. The Linux build cannot, see [SHORTCUTS.md](SHORTCUTS.md).
 

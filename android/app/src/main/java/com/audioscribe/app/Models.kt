@@ -69,7 +69,7 @@ object Util {
 }
 
 object Http {
-    const val UA = "Melodia/1.3 (personal Android app; https://github.com/drjohnasaad/Melodia)"
+    val UA = "Melodia/${BuildConfig.VERSION_NAME} (personal Android app; https://github.com/drjohnasaad/Melodia)"
     fun get(url: String, timeout: Int = 12000): String? = try {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = timeout; c.readTimeout = timeout

@@ -3,6 +3,12 @@
 All versions were built on 26–27 December 2026 on a Linux host and have not been tested on real devices. The iOS app's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
 
+## 1.3.1 (versionCode 6) (Dec 27, 2026)
+- **☕ Buy me a coffee**: Settings row under "Join the Melodia Community" and a small coffee chip in the one-time community card; both open the PayPal tip link (ACTION_VIEW, so the PayPal app or the browser handles it). White on dark.
+- **Bottom bar**: all six tabs stay visible on 360 dp phones: short labels ("Free", "Radio"), TalkBack still reads "Free Music"; the label size no longer grows with the system font size (min 8.5 sp), so labels don't crowd each other. The tabs were never behind a flag or first-run setting.
+- **Radio shelves**: a failing shelf loader now shows an empty shelf instead of being able to end the screen's loading with an exception.
+- HTTP User-Agent carries the real version.
+
 ## 1.3 (versionCode 5) (Dec 27, 2026)
 - **Free Music tab**: Spotify-style gallery (shelves of square cover tiles: Popular on the Archive, Creative Commons moods, Audiobooks, Jazz 78s, Hymns & Worship, Classical, Arabic, Live Concerts), search across Internet Archive, ccMixter and LibriVox, album/book/playlist screen with big header art, Play / Shuffle, per-track save to library. Same catalogs as the iPhone, no API keys.
 - **Radio tab**: Radio Browser with server discovery (`all.api.radio-browser.info/json/servers`, falls back to the round-robin name), shelves (Favorites, Featured Egypt, Egypt (Arabic), USA, Quran, News, Coptic/Christian), region + genre chips, search, favorites persisted, station logos (whole and centered) or a colored initials tile, click reporting. Only `lastcheckok=1` and MP3/AAC/HLS streams; zeno.fm token URLs replaced by the station URL. HLS via `media3-exoplayer-hls`. Live streams show LIVE instead of a seek bar, keep no resume point and skip the lyrics lookup.
