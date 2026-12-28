@@ -7,7 +7,8 @@ permissions:
   contents: write
 jobs:
   build:
-    runs-on: macos-15
+    # macOS arm64 runners were not being acquired (capacity, Dec 28 2026); the Intel image has the same Xcode set.
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       # Newest Xcode on the runner (Xcode 26 has FoundationModels, used by Ask this episode on Apple Intelligence iPhones).
