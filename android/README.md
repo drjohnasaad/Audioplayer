@@ -2,7 +2,7 @@
 
 # Melodia for Android
 
-> Melodia was called **AudioScribe** before the iPhone app's 3.0 release. Android 1.2 (`Melodia-android.apk`) shows the Melodia name and icon; the package name `com.audioscribe.app` is unchanged so it updates 1.1 in place.
+> Android 1.2.1 (`Melodia-android.apk`) shows the Melodia name and icon; the package name `com.audioscribe.app` is kept from the first versions so it updates earlier installs in place.
 
 A Spotify-style music and podcast player for Android with **karaoke-style, time-synced lyrics** you can tap to seek, on-device **Arabic translation** of lyrics, automatic album art, theme grouping, podcasts, an equalizer and a volume boost. It is the Android port of the iOS app.
 
@@ -87,13 +87,13 @@ Release builds are signed with **your own keystore**, which is never committed:
 
 1. Create a keystore, for example:
    ```sh
-   keytool -genkeypair -v -keystore my-release.jks -alias audioscribe -keyalg RSA -keysize 2048 -validity 10000
+   keytool -genkeypair -v -keystore my-release.jks -alias melodia -keyalg RSA -keysize 2048 -validity 10000
    ```
 2. Create `keystore.properties` in this folder (next to `settings.gradle.kts`):
    ```properties
    storeFile=my-release.jks
    storePassword=<your store password>
-   keyAlias=audioscribe
+   keyAlias=melodia
    keyPassword=<your key password>
    ```
    `storeFile` is resolved relative to this folder.

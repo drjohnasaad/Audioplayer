@@ -29,6 +29,7 @@
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
+				<string>com.johnsaad.melodia.package</string>
 				<string>com.johnsaad.audioscribe.package</string>
 			</array>
 		</dict>
@@ -138,6 +139,24 @@
 			</array>
 			<key>UTTypeDescription</key>
 			<string>Melodia Song Package</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.johnsaad.melodia.package</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>melodia</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.data</string>
+				<string>public.archive</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>Melodia Song Package (older)</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.johnsaad.audioscribe.package</string>
 			<key>UTTypeTagSpecification</key>

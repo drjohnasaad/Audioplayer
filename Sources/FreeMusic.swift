@@ -125,20 +125,7 @@ enum FreeMusic {
         }
         c.queryItems = q
         guard let u = c.url, let d = await get(u), let arr = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]] else { return [] }
-        return arr.compactMap { s in
-            guard let url = s["url_resolved"] as? String, !url.isEmpty, let uuid = s["stationuuid"] as? String else { return nil }
-            let codec = (s["codec"] as? String ?? "").uppercased()
-            if codec.contains("OGG") || codec.contains("FLAC") { return nil }      // iOS can't stream these
-            let name = (s["name"] as? String ?? "Radio").trimmingCharacters(in: .whitespaces)
-            let place = [s["country"] as? String, s["language"] as? String].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-            var t = track(id: uuid, title: name, artist: place.isEmpty ? "Internet radio" : place, album: "Radio", url: url, live: true,
-                          license: "Free-to-listen broadcast (rights stay with the station)", licenseURL: nil,
-                          attribution: name, source: .radio, page: (s["homepage"] as? String).flatMap { $0.isEmpty ? nil : $0 },
-                          art: (s["favicon"] as? String).flatMap { $0.isEmpty ? nil : $0 })
-            t.info?.format = codec.isEmpty ? nil : codec
-            if let br = s["bitrate"] as? Int, br > 0 { t.info?.bitrate = br * 1000 }
-            return t
-        }
+        return rank(arr).compactMap(stationTrack)
     }
 
     /// Radio Browser asks apps to report a play so popular stations rank well.
@@ -244,6 +231,7 @@ struct FreeMusicView: View {
             Section {
                 Picker("Catalog", selection: $source) { ForEach(FreeMusic.Source.allCases) { Text($0.rawValue).tag($0) } }
                     .pickerStyle(.segmented)
+                if source != .radio {
                 HStack {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                     TextField(placeholder, text: $query).onSubmit { run() }.submitLabel(.search)
@@ -261,7 +249,8 @@ struct FreeMusicView: View {
                         }
                     }
                 }
-            } footer: { Text(footer) }
+                }
+            } footer: { if source != .radio { Text(footer) } }
 
             switch source {
             case .archive:
@@ -283,7 +272,9 @@ struct FreeMusicView: View {
                         }
                     }
                 }
-            case .ccmixter, .radio:
+            case .radio:
+                RadioSectionsView()
+            case .ccmixter:
                 ForEach(Array(tracks.enumerated()), id: \.element.id) { i, t in
                     StreamRow(track: t) { Player.shared.playStream(tracks, startAt: i); FreeMusic.countClick(t) }
                 }
@@ -291,8 +282,8 @@ struct FreeMusicView: View {
             Color.clear.frame(height: 70).listRowSeparator(.hidden)
         }
         .listStyle(.insetGrouped)
-        .onChange(of: source) { _ in query = ""; tracks = []; archive = []; books = []; run(chip: defaultChip) }
-        .task { if tracks.isEmpty { run(chip: defaultChip) } }
+        .onChange(of: source) { _ in query = ""; tracks = []; archive = []; books = []; if source != .radio { run(chip: defaultChip) } }
+        .task { if tracks.isEmpty && source != .radio { run(chip: defaultChip) } }
         .alert(downloads.message ?? "", isPresented: Binding(get: { downloads.message != nil }, set: { if !$0 { downloads.message = nil } })) {
             Button("OK", role: .cancel) {}
         }

@@ -20,7 +20,7 @@ android/
 | File | Responsibility |
 |---|---|
 | **MainActivity.kt** | Dark black/gray/white Material 3 colour scheme; `Tab` enum (Library, Search, Online, Settings); `MainActivity` initialises `Prefs`, `Dirs`, `Library`, `History`, connects `Playback` on start, keeps the screen on while resumed and saves the position on pause; `AppRoot` requests audio + notification permissions, scans, restores the last song, hosts the scaffold (mini player + bottom bar), screen switching, Back handling, and slide-up Now Playing / Sound overlays. |
-| **Models.kt** | `Track` (id `ms:<mediaId>`, `dl:<file>` or `ep:<md5(url)>`, URI, metadata, `key` = md5 of artist/title/duration used for caches); `Util` (md5, URL encoding, time format, Arabic detection, normalisation, similarity); `Http` (GET text/bytes with a User-Agent); `Prefs` (SharedPreferences: MyMemory email, translation toggle, wave toggle, favorites, generic keys); `Dirs` (`files/art`, `files/lyrics`, external `Music/AudioScribe`). |
+| **Models.kt** | `Track` (id `ms:<mediaId>`, `dl:<file>` or `ep:<md5(url)>`, URI, metadata, `key` = md5 of artist/title/duration used for caches); `Util` (md5, URL encoding, time format, Arabic detection, normalisation, similarity); `Http` (GET text/bytes with a User-Agent); `Prefs` (SharedPreferences: MyMemory email, translation toggle, wave toggle, favorites, generic keys); `Dirs` (`files/art`, `files/lyrics`, external `Music/Melodia`). |
 | **Library.kt** | Library state: MediaStore scan (≥ 15 s, skipping the app's own folder), downloads scan with `.index.json` metadata + `MediaMetadataRetriever` tags, favorites, lyrics index for "Lyrics found" and search, `search()`, `albums()`, theme classification by keywords. |
 | **TitleCleaner.kt** | Regex clean-up of video-style titles and "Artist - Title" splitting. |
 | **History.kt** | `history.json`: per-song last-played time and saved position, and the last song. `touch`, `savePosition`, `finished`, `resumePosition` (> 10 s and > 10 s before end), `recent`, `clear`; keeps at most ~600 entries. |
@@ -54,7 +54,7 @@ Open Now Playing ─► Lyrics.find ─► cache? ─► LRCLIB search + scoring
 Arabic chip ─► Translator ─► ML Kit (Language ID, model download once, translate) ─► <key>_ar.json
                                 └─► MyMemory fallback
 
-Online ─► Podcasts.search (iTunes) ─► RSS ─► stream (Playback) or Downloader ─► Music/AudioScribe ─► Library.scan
+Online ─► Podcasts.search (iTunes) ─► RSS ─► stream (Playback) or Downloader ─► Music/Melodia ─► Library.scan
 ```
 
 ## On-device storage
@@ -65,7 +65,7 @@ Online ─► Podcasts.search (iTunes) ─► RSS ─► stream (Playback) or Do
 | Lyrics and translations | `files/lyrics/` |
 | History and resume points | `files/history.json` |
 | Favorites, recent list, settings, EQ levels, MyMemory email | SharedPreferences `audioscribe` |
-| Downloaded audio + `.index.json` | `Android/data/com.audioscribe.app/files/Music/AudioScribe/` |
+| Downloaded audio + `.index.json` | `Android/data/com.audioscribe.app/files/Music/Melodia/` |
 | ML Kit translation / language models | managed by ML Kit (Google Play services or bundled runtime) |
 
 Uninstalling the app removes all of it.

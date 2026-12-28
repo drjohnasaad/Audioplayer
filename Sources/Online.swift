@@ -78,7 +78,7 @@ struct YouTubeView: View {
 @MainActor
 final class SpotifyClient: NSObject, ObservableObject {
     static let shared = SpotifyClient()
-    static let redirect = "audioscribe://spotify-callback"
+    static let redirect = "melodia://spotify-callback"
 
     @Published var playlists: [Playlist] = []
     @Published var error: String?
@@ -108,7 +108,7 @@ final class SpotifyClient: NSObject, ObservableObject {
                         .init(name: "redirect_uri", value: Self.redirect),
                         .init(name: "scope", value: "playlist-read-private playlist-read-collaborative user-library-read"),
                         .init(name: "code_challenge_method", value: "S256"), .init(name: "code_challenge", value: challenge)]
-        let s = ASWebAuthenticationSession(url: c.url!, callbackURLScheme: "audioscribe") { url, err in
+        let s = ASWebAuthenticationSession(url: c.url!, callbackURLScheme: "melodia") { url, err in
             Task { @MainActor in
                 guard let url, let code = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "code" })?.value else {
                     if let err { self.error = err.localizedDescription }; return
@@ -205,7 +205,7 @@ struct SpotifyView: View {
                     TextField("Spotify Client ID", text: $idField).textInputAutocapitalization(.never).autocorrectionDisabled()
                     Button("Sign in to Spotify") { sp.clientID = idField; sp.signIn() }
                 } footer: {
-                    Text("One-time setup: at developer.spotify.com › Dashboard, create an app, add the Redirect URI audioscribe://spotify-callback, tick iOS, and paste its Client ID here. Songs play in the Spotify app; Spotify doesn't let other apps play or caption its audio.")
+                    Text("One-time setup: at developer.spotify.com › Dashboard, create an app, add the Redirect URI melodia://spotify-callback, tick iOS, and paste its Client ID here. Songs play in the Spotify app; Spotify doesn't let other apps play or caption its audio.")
                 }
             } else {
                 NavigationLink { SpotifyTracks(title: "Liked Songs", playlist: nil) } label: { Label("Liked Songs", systemImage: "heart.fill") }

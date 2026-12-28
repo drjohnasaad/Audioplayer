@@ -14,7 +14,7 @@
         android:label="Melodia"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:theme="@style/Theme.AudioScribe"
+        android:theme="@style/Theme.Melodia"
         android:usesCleartextTraffic="true"
         android:supportsRtl="true">
         <activity

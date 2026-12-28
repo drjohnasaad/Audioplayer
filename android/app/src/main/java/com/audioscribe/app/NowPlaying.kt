@@ -394,7 +394,7 @@ fun SoundScreen(onClose: () -> Unit) {
             FxSlider(Icons.Filled.Speaker, "Bass boost", "${bass / 10}%", bass / 1000f, enabled, sliderColors) { bass = (it * 1000).toInt(); SoundFx.bassStrength = bass }
             FxSlider(Icons.Filled.SurroundSound, "3D surround", "${virt / 10}%", virt / 1000f, enabled, sliderColors) { virt = (it * 1000).toInt(); SoundFx.virtStrength = virt }
             FxSlider(Icons.Filled.VolumeUp, "Volume boost", "+%.1f dB".format(boost / 100f), boost / 1200f, enabled, sliderColors) { boost = (it * 1200).toInt(); SoundFx.boostMb = boost }
-            Text("Volume boost can distort at high levels. Effects apply to AudioScribe's player only.", color = DimGray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("Volume boost can distort at high levels. Effects apply to Melodia's player only.", color = DimGray, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
         }
     }
 }

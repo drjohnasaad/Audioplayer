@@ -65,7 +65,7 @@ object Util {
 }
 
 object Http {
-    const val UA = "AudioScribe/1.0 (personal Android app; https://github.com/)"
+    const val UA = "Melodia/1.2.1 (personal Android app; https://github.com/drjohnasaad/Melodia)"
     fun get(url: String, timeout: Int = 12000): String? = try {
         val c = URL(url).openConnection() as HttpURLConnection
         c.connectTimeout = timeout; c.readTimeout = timeout
@@ -120,5 +120,12 @@ object Dirs {
     lateinit var app: Context
     val art: File get() = File(app.filesDir, "art").apply { mkdirs() }
     val lyrics: File get() = File(app.filesDir, "lyrics").apply { mkdirs() }
-    val downloads: File get() = File(app.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: File(app.filesDir, "music"), "AudioScribe").apply { mkdirs() }
+    /** Downloads folder, "Melodia" (1.2.1+). The old "AudioScribe" folder is renamed once so nothing is lost. */
+    val downloads: File get() {
+        val base = app.getExternalFilesDir(android.os.Environment.DIRECTORY_MUSIC) ?: File(app.filesDir, "music")
+        val dir = File(base, "Melodia")
+        val old = File(base, "AudioScribe")
+        if (!dir.exists() && old.isDirectory) old.renameTo(dir)
+        return dir.apply { mkdirs() }
+    }
 }

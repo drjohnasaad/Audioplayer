@@ -67,7 +67,7 @@ object Library {
                 while (c.moveToNext()) {
                     val id = c.getLong(iId)
                     val path = c.getString(iP) ?: ""
-                    if (path.contains("/AudioScribe/")) continue   // our own downloads are added below
+                    if (path.contains("/Melodia/") || path.contains("/AudioScribe/")) continue   // our own downloads are added below
                     val rawTitle = c.getString(iT)?.takeIf { it.isNotBlank() }
                         ?: c.getString(iN)?.substringBeforeLast('.') ?: "Unknown"
                     val (artist, title) = TitleCleaner.split(rawTitle, c.getString(iA))

@@ -152,7 +152,7 @@ final class Artwork: ObservableObject {
         }
     }
 
-    /// Cover that came inside a shared .audioscribe package.
+    /// Cover that came inside a shared .melodia package.
     func setImported(_ data: Data, id: String) { _ = store(data, id: id, source: "embedded") }
 
     private func store(_ data: Data, id: String, source: String) -> Bool {

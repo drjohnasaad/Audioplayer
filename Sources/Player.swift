@@ -735,6 +735,9 @@ final class Player: ObservableObject {
 
     private func setupRemote() {
         let c = MPRemoteCommandCenter.shared()
+        // car stereos, CarPlay's Now Playing screen, headphones and the Lock Screen all use these
+        for cmd in [c.playCommand, c.pauseCommand, c.togglePlayPauseCommand, c.nextTrackCommand, c.previousTrackCommand, c.changePlaybackPositionCommand] { cmd.isEnabled = true }
+        c.skipForwardCommand.isEnabled = false; c.skipBackwardCommand.isEnabled = false   // so cars show next/previous, not ±15 s
         c.playCommand.addTarget { _ in Task { @MainActor in Player.shared.resume() }; return .success }
         c.pauseCommand.addTarget { _ in Task { @MainActor in Player.shared.pause() }; return .success }
         c.togglePlayPauseCommand.addTarget { _ in Task { @MainActor in Player.shared.toggle() }; return .success }

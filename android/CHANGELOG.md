@@ -2,6 +2,12 @@
 
 All versions were built on 26–27 December 2026 on a Linux host and have not been tested on real devices. The iOS app's history is in [../CHANGELOG.md](../CHANGELOG.md).
 
+
+## 1.2.1 (versionCode 4) (Dec 27, 2026)
+- Removed the last visible "AudioScribe" text: the volume-boost note, the theme name, the Gradle project name and the network User-Agent now say Melodia.
+- Downloads now go to `Android/data/com.audioscribe.app/files/Music/Melodia`; the old `…/Music/AudioScribe` folder is renamed once on first use, so nothing is lost.
+- The package name `com.audioscribe.app` is unchanged so it installs over 1.2 (same signing key).
+
 ## 1.2 (versionCode 3) — Melodia (Dec 27, 2026)
 - Renamed to **Melodia**: app label and the colorful M-wave launcher icon (legacy mipmaps + adaptive icon on a dark-navy background). The package name `com.audioscribe.app` is unchanged, so it installs over 1.1 when signed with the same key.
 - No feature changes.

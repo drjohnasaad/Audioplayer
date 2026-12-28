@@ -18,8 +18,8 @@ android {
         applicationId = "com.audioscribe.app"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.2.1"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") }   // phones only; keeps ML Kit native libs small
     }

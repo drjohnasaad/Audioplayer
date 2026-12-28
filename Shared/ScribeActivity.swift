@@ -20,12 +20,13 @@ struct ScribeActivityAttributes: ActivityAttributes {
 /// Shared with the home-screen widget through the App Group.
 enum SharedLyrics {
     static let group = "group.com.johnsaad.audioscribe"
+    static let widgetKind = "LyricsWidget"
     struct Snapshot: Codable {
         var title: String
         var artist: String
         var isPlaying: Bool
         var songStartedAt: Date          // wall-clock time of 0:00 while playing
-        var pausedAt: Double             // position when paused
+        var pausedAt: Double             // position when paused (wall-clock seconds, i.e. divided by playback speed)
         var lines: [Line]
         struct Line: Codable { var time: Double; var text: String }
     }

@@ -1,8 +1,8 @@
 # Google ML Kit Translate for the Xcode build (the Linux build vendors it in Vendor/MLKit instead).
 platform :ios, '16.1'
 use_frameworks! :linkage => :static
-project 'AudioScribe.xcodeproj'
-target 'AudioScribe' do
+project 'Melodia.xcodeproj'
+target 'Melodia' do
   pod 'MLKitTranslate', '4.0.0'
 end
 post_install do |installer|

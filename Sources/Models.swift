@@ -2,7 +2,7 @@ import Foundation
 
 enum TrackSource: String, Codable {
     case musicLibrary   // from the iPhone's Music library (MPMediaItem)
-    case files          // from AudioScribe's Documents folder or a folder the user picked
+    case files          // from Melodia's Documents folder or a folder the user picked
 }
 
 struct TranscriptSegment: Codable, Hashable, Identifiable {

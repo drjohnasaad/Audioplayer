@@ -2,20 +2,39 @@
 
 # Melodia
 
-**Melodia** (formerly *AudioScribe*) is an Apple Music / Spotify–style audio player for iPhone that shows **live, word-by-word captions** for the audio you already own: real time-synced lyrics for songs, and on-device speech transcription for everything else (talks, podcasts, lessons, voice notes). It finds album art, sorts your audio into themes, translates lyrics (Arabic ⇄ English), streams free and legal music, turns PDFs into audiobooks, and has an equalizer, volume boost, 3D sound and AI karaoke.
+**Melodia** is an Apple Music / Spotify–style audio player for iPhone that shows **live, word-by-word captions** for the audio you already own: real time-synced lyrics for songs, and on-device speech transcription for everything else (talks, podcasts, lessons, voice notes). It finds album art, sorts your audio into themes, translates lyrics (Arabic ⇄ English), streams free and legal music, turns PDFs into audiobooks, and has an equalizer, volume boost, 3D sound and AI karaoke.
 
 This repository (`github.com/drjohnasaad/Melodia`, formerly `Audioplayer`) holds the **iOS app at the root** and the **Android app in [`android/`](android/)**.
 
 - Language: Swift 5 / SwiftUI, iOS 16.1+
-- App version: **3.0 (build 15)**
-- Bundle ID (unchanged from AudioScribe so existing installs update in place): `com.johnsaad.audioscribe`, widget `com.johnsaad.audioscribe.widget`, App Group `group.com.johnsaad.audioscribe`; URL schemes `melodia://` and `audioscribe://`
+- App version: **3.0.1 (build 16)**
+- Bundle ID (kept from the app's first versions so existing installs update in place): `com.johnsaad.audioscribe`, widget `com.johnsaad.audioscribe.widget`, App Group `group.com.johnsaad.audioscribe`; URL schemes `melodia://` and `audioscribe://`
 - License: [MIT](LICENSE)
 
 > **Status:** these builds were compiled on Linux and are **largely untested** on real devices. Expect rough edges. See [Known limitations](#known-limitations).
 
 ## Screenshots
 
-_Screenshots coming soon._ (Add images to `docs/screenshots/` and link them here: Library, Now Playing with live captions, lyrics sync bar, Sound screen, Online tab.)
+Taken on an iPhone running Melodia 3.0.
+
+| | | | |
+|:-:|:-:|:-:|:-:|
+| <img src="docs/images/screenshots/library-home.jpg" width="200" alt="Library: themes, recent songs and shelves"> | <img src="docs/images/screenshots/now-playing-lyrics-translation.jpg" width="200" alt="Now Playing: synced lyrics with Arabic translation"> | <img src="docs/images/screenshots/now-playing-menu.jpg" width="200" alt="Now Playing menu: translate, share, summary, sing along"> | <img src="docs/images/screenshots/lyrics-timing-auto-sync.jpg" width="200" alt="Lyrics timing bar with Auto-Sync"> |
+| Library: themes, recent songs and shelves | Now Playing: synced lyrics with Arabic translation | Now Playing menu: translate, share, summary, sing along | Lyrics timing bar with Auto-Sync |
+| <img src="docs/images/screenshots/settings-live-captions-lyrics.jpg" width="200" alt="Settings: live captions and Live Lyrics"> | <img src="docs/images/screenshots/settings-playback-lyrics-display.jpg" width="200" alt="Settings: crossfade, gapless, lyrics display"> | <img src="docs/images/screenshots/settings-moods-tools-kids.jpg" width="200" alt="Settings: moods, tools, Kids Mode"> | <img src="docs/images/screenshots/settings-sound-artwork-library.jpg" width="200" alt="Settings: sound, artwork, library"> |
+| Settings: live captions and Live Lyrics | Settings: crossfade, gapless, lyrics display | Settings: moods, tools, Kids Mode | Settings: sound, artwork, library |
+
+## New in 3.0.1
+
+| Change | What it does |
+|---|---|
+| **Rolling Live Lyrics fixed** | The Dynamic Island / Lock Screen Live Activity now updates on every synced-line change (at most once a second, in order, with a stale date), driven by its own timer that keeps running in the background. The Home Screen widget gets a timeline with one entry per upcoming line for the next 2 minutes and is reloaded on song, seek and play/pause changes (and, throttled, on line changes). iOS may still delay widget refreshes; the Dynamic Island is the reliable live view. |
+| **Natural narrator voices** | Voices sorted Premium › Enhanced › Default, the best installed en-US voice chosen automatically, novelty/compact voices hidden behind *Show all*, and a banner with an **Open Settings** button when no Premium/Enhanced voice is installed. Default pace is Apple's default × 0.95, sentence by sentence with short pauses. |
+| **PDF to audio downloads a file** | Text from PDFKit page by page, Vision OCR (English + Arabic) for scanned pages. The narration is recorded into an audio file (CAF, converted to AAC .m4a) with a progress bar and Cancel, and saved to the Library as a normal track (PDF title, first page as artwork): offline, background, Lock Screen, speed, bookmarks. The text is shown as a scrollable transcript that highlights the sentence playing, and is saved as synced lyrics. |
+| **Radio: Egypt (Arabic) and USA** | Curated sections from Radio Browser (most played first, broken stations hidden, only MP3/AAC/HLS streams), genre chips (Egypt: Quran, News, Music, Talk, Christian/Coptic; USA: Pop, Country, Jazz, News, Christian), search, favorites, station logos, and a **Featured Egypt** list looked up by name at runtime (only stations the directory returns with a working stream). |
+| **Videos in the Library** | A Videos grid with thumbnails, durations, sort by date or name, search and delete; tap to play with the Audio only / Video switch (PiP, AirPlay). |
+| **Auto-play in the car** | Settings › Auto-play in the Car: start resume-last, favorites, a playlist or a radio station when CarPlay audio or a Bluetooth device you mark as your car connects (while Melodia is running). A **Play in Car** Shortcuts action plus a CarPlay automation covers the rest ([docs/SHORTCUTS.md](docs/SHORTCUTS.md)). |
+| **The old name is gone** | User-visible text, song packages (now `.melodia`; old `.audioscribe` files still open), the Spotify redirect (`melodia://spotify-callback`), Xcode targets, app bundle (`Melodia.app`) and Swift modules are all Melodia. Bundle IDs, App Group and the old URL scheme stay so it updates in place. |
 
 ## New in 3.0
 
@@ -105,7 +124,7 @@ Tips:
 - **No CarPlay app screen.** A CarPlay audio app screen needs a restricted CarPlay entitlement from Apple. Playback still shows in CarPlay's standard Now Playing.
 - **YouTube background play is not supported.** The YouTube tab is YouTube's own mobile website; it pauses when the app leaves the foreground (background play is a YouTube Premium feature).
 - **No YouTube or Spotify downloading, by design.** There is no yt-dlp or similar. Downloading from YouTube or Spotify would break their terms of service and DRM, so "Download from Link" refuses those links.
-- **Spotify needs your own Client ID.** Create an app at [developer.spotify.com](https://developer.spotify.com/dashboard), add the redirect URI `audioscribe://spotify-callback` (unchanged), tick iOS, and paste the Client ID into the Spotify tab. In development mode, add your Spotify account under the app's **User Management**. Songs play in the Spotify app; Spotify does not let other apps play or caption its audio.
+- **Spotify needs your own Client ID.** Create an app at [developer.spotify.com](https://developer.spotify.com/dashboard), add the redirect URI `melodia://spotify-callback` (changed in 3.0.1; add it to an existing Spotify app), tick iOS, and paste the Client ID into the Spotify tab. In development mode, add your Spotify account under the app's **User Management**. Songs play in the Spotify app; Spotify does not let other apps play or caption its audio.
 - **Genius token is optional.** It only improves "find lyrics from heard words". Get one at [genius.com/api-clients](https://genius.com/api-clients).
 - **MyMemory fallback limits.** If ML Kit fails, translation falls back to the free MyMemory service: about 5,000 characters/day anonymously, about 50,000/day with an email in Settings › Translation. Requests are capped at ~500 characters each.
 - **Apple Music streaming / DRM songs** can't be played or transcribed by third-party apps; only songs downloaded as local, DRM-free files appear.
@@ -122,7 +141,9 @@ Tips:
 - **Video mode is separate from the audio engine.** EQ, boost, 3D sound and karaoke apply in Audio only mode; Video mode plays the file's original sound. A video without a sound track can only be played in Video mode. In Video mode, if you leave the app without Picture in Picture, the picture is detached so the sound keeps playing.
 - **Narrator voices** are the ones installed on your iPhone; Enhanced/Premium voices must be downloaded in iPhone Settings first. Only English (US) voices are listed in the narrator picker (the PDF screen still has a separate Arabic voice picker).
 - **Icons are loose PNGs.** The Linux build has no asset-catalog compiler, so the icon is shipped as PNG files listed in `Info.plist`.
-- **Live Lyrics** roll on the Lock Screen, in the Dynamic Island and in a Home Screen widget (the widget needs an App Group, which some sideloading tools may not register).
+- **Live Lyrics** roll on the Lock Screen, in the Dynamic Island and in a Home Screen widget. The widget needs the App Group, which some sideloading tools strip (Settings › Live Lyrics says so when it's missing), and iOS may delay widget refreshes; the Dynamic Island is the reliable live view.
+- **Auto-play in the car** works only while Melodia is running or suspended; iOS doesn't launch apps on car connect, so use the Shortcuts automation. Linux builds may not list the **Play in Car** action (use `melodia://car`).
+- **Renamed modules in 3.0.1**: Shortcuts made with the App Intents of 3.0 may need to be re-added.
 
 ## Android version
 

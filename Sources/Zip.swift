@@ -1,7 +1,7 @@
 import Foundation
 import Compression
 
-/// Minimal ZIP writer (stored entries) and reader (stored + deflate) for .audioscribe packages.
+/// Minimal ZIP writer (stored entries) and reader (stored + deflate) for .melodia packages.
 /// iOS has no public zip API, so this follows the PKWARE APPNOTE layout directly.
 enum Zip {
     private static let crcTable: [UInt32] = (0..<256).map { n -> UInt32 in

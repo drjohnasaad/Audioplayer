@@ -4,13 +4,13 @@
 
 ## Stored on your device only
 
-Covers, lyrics, translations, listening history, resume positions, favorites and settings are saved in the app's private storage and SharedPreferences; downloads go to the app's folder under `Android/data/com.audioscribe.app/files/Music/AudioScribe`. Melodia does not upload or sync any of it. Uninstalling the app deletes it. Android's own backup may include app data, as for any app.
+Covers, lyrics, translations, listening history, resume positions, favorites and settings are saved in the app's private storage and SharedPreferences; downloads go to the app's folder under `Android/data/com.audioscribe.app/files/Music/Melodia`. Melodia does not upload or sync any of it. Uninstalling the app deletes it. Android's own backup may include app data, as for any app.
 
 ## What leaves the device, and when
 
 | Service | When | What is sent |
 |---|---|---|
-| **LRCLIB** (`lrclib.net`) | Opening a song in Now Playing without cached lyrics (and *Try again*) | Guessed title and artist as search text, with a `User-Agent: AudioScribe/1.0` header. No audio. |
+| **LRCLIB** (`lrclib.net`) | Opening a song in Now Playing without cached lyrics (and *Try again*) | Guessed title and artist as search text, with a `User-Agent: Melodia/1.2.1` header. No audio. |
 | **Apple iTunes Search API** (`itunes.apple.com`) | Finding a cover; searching podcasts | Artist and title, or your podcast search text. |
 | **Deezer API** (`api.deezer.com` and its image CDN) | Finding a cover; fetching a singer photo for the lyrics background | Artist and title / artist name. |
 | **Google ML Kit** | First Arabic translation (per language) | Downloads the language model(s) from Google (~30 MB). Language detection and translation then run **on the device**; the lyrics are not sent to Google by Melodia. The ML Kit SDK may send its own diagnostics/usage data to Google under Google's ML Kit terms. |

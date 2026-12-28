@@ -10,7 +10,7 @@ Version 1.1. Tabs along the bottom: **Library, Search, Online, Settings**. When 
 
 **Sources**
 - **Device audio** via MediaStore: every audio file of **15 seconds or longer** (needs the Music and audio permission).
-- **In-app downloads**: files saved by the podcast or link downloader into the app's own music folder (`Android/data/com.audioscribe.app/files/Music/AudioScribe`). Their titles/artists/artwork are remembered in a small index file. Supported extensions: mp3, m4a, aac, ogg, opus, wav, flac, webm, mp4, 3gp, amr.
+- **In-app downloads**: files saved by the podcast or link downloader into the app's own music folder (`Android/data/com.audioscribe.app/files/Music/Melodia`). Their titles/artists/artwork are remembered in a small index file. Supported extensions: mp3, m4a, aac, ogg, opus, wav, flac, webm, mp4, 3gp, amr.
 
 **Title cleanup**: removes YouTube-style 11-character ids in brackets, "(Official Video/Audio/Lyrics/Visualizer/HD/4K)" tags, trailing "Official Video", curly quotes and underscores. If the artist is unknown and the title looks like `Artist - Title`, it is split.
 

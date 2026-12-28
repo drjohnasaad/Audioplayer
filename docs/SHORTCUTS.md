@@ -5,7 +5,7 @@ Melodia (v3.0+) can be driven from Siri, the Shortcuts app, Back Tap, Action But
 1. **App Intents**: actions that appear in the Shortcuts app under **Melodia**, ten of them with built-in Siri phrases.
 2. **URL actions**: `melodia://…` links (the older `audioscribe://…` scheme works too) that you can run with the Shortcuts **Open URL** action. These always work, even when iOS hasn't indexed the App Intents.
 
-All actions open Melodia (`openAppWhenRun`), because playback, the microphone and translation run inside the app.
+All actions open Melodia (`openAppWhenRun`), because playback, the microphone and translation run inside the app, except **Play in Car**, which starts playback without opening the app.
 
 ## Important limits
 
@@ -36,6 +36,7 @@ All actions open Melodia (`openAppWhenRun`), because playback, the microphone an
 | Set Playback Speed | – | 0.5× to 2×, pitch kept |
 | Make Audio from PDF | – | Opens the PDF-to-audio screen and the Files picker |
 | Sing Along | – | Opens Sing Along for the song that's playing |
+| Play in Car | – | Starts what you chose in Settings › Auto-play in the Car (resume last, favorites, a playlist or a radio station) without opening Melodia |
 
 When Kids Mode is on, song and shuffle actions only pick tracks allowed in Kids Mode.
 
@@ -75,3 +76,19 @@ The same list is in the app under **Settings › Siri & Shortcuts**, where you c
 - **Bedtime:** Personal Automation › Time of Day 22:30 › Open URL `melodia://playlist?name=Calm` then Open URL `melodia://sleep?minutes=45`.
 - **Back Tap:** Settings › Accessibility › Touch › Back Tap › Double Tap › choose a shortcut that opens `melodia://toggle`.
 - **Quick memo:** a shortcut named "Voice memo" with Open URL `melodia://voice-note`; say "Hey Siri, voice memo".
+
+
+## Play automatically when CarPlay connects (3.0.1)
+
+iOS never launches an app by itself when the phone connects to a car. Melodia covers both cases:
+
+- **Melodia already running** (open, or in the background): turn on **Settings › Auto-play in the Car** and choose what to play (resume last, favorites, a playlist, or one of your favorite radio stations). When CarPlay audio connects, or a Bluetooth device you marked as **My car** on that screen, Melodia starts it.
+- **Melodia not running**: make a Shortcuts **Personal Automation**:
+  1. Shortcuts app › **Automation** › **+** (New Automation).
+  2. Choose **CarPlay** › **Connects** (for a plain Bluetooth car stereo: **Bluetooth** › your car › **Is Connected**).
+  3. Choose **Run Immediately** › Next.
+  4. Add the action **Melodia › Play in Car** › Done.
+
+The same steps are in the app: Settings › Auto-play in the Car › *Start automatically when CarPlay connects*. Car controls (play, pause, next, previous) and the car's Now Playing screen work through iOS's media controls. Melodia has no full CarPlay app (that needs Apple's CarPlay audio entitlement).
+
+> Linux-built IPAs may not list App Intents in Shortcuts (see *Important limits*); then the automation can't find **Play in Car**. Use an Open URL action with `melodia://car` (opens the app, then plays the same choice) instead, or an Xcode build.

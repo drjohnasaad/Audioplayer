@@ -18,6 +18,7 @@ enum AppActions {
         func q(_ names: String...) -> String? { items.first { names.contains($0.name) }?.value }
         switch host {
         case "play-favorites": playFavorites()
+        case "car": CarAutoPlay.shared.playChosen()
         case "sleep":
             if let m = q("minutes", "m").flatMap(Int.init), m > 0 { startSleepTimer(minutes: m) }
             else if q("mode") == "end" { startSleepTimer(minutes: -1) }
@@ -345,7 +346,7 @@ struct StartSingAlongIntent: AppIntent {
 /// iOS allows at most 10 App Shortcuts with Siri phrases; every intent above is still available as an action
 /// in the Shortcuts app.
 @available(iOS 16.0, *)
-struct AudioScribeShortcuts: AppShortcutsProvider {
+struct MelodiaShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: TogglePlayPauseIntent(), phrases: ["Play or pause \(.applicationName)", "Pause \(.applicationName)"])
         AppShortcut(intent: NextTrackIntent(), phrases: ["Next song in \(.applicationName)", "Skip in \(.applicationName)"])
@@ -410,7 +411,7 @@ struct ShortcutsHelpView: View {
                 link("melodia://sing", "Sing Along")
                 }
             } header: { Text("Shortcuts “Open URL” actions") } footer: {
-                Text("In the Shortcuts app: New Shortcut › Add Action › Open URL, paste one of these, then name the shortcut (Siri can run it by that name). audioscribe:// links from older versions still work. Long-press to copy.")
+                Text("In the Shortcuts app: New Shortcut › Add Action › Open URL, paste one of these, then name the shortcut (Siri can run it by that name). Links from older versions of the app still work. Long-press to copy.")
             }
         }
         .navigationTitle("Siri & Shortcuts")

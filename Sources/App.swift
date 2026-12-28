@@ -2,7 +2,7 @@ import SwiftUI
 import UserNotifications
 
 @main
-struct AudioScribeApp: App {
+struct MelodiaApp: App {
     @StateObject private var library = Library.shared
     @StateObject private var player = Player.shared
     @StateObject private var transcriber = Transcriber.shared
@@ -19,14 +19,14 @@ struct AudioScribeApp: App {
                 .task {
                     UIApplication.shared.isIdleTimerDisabled = true
                     UNUserNotificationCenter.current().delegate = NotificationHandler.shared
-                    await library.scan(); player.restoreLast(); LiveActivityManager.shared.start()
+                    await library.scan(); player.restoreLast(); LiveActivityManager.shared.start(); CarAutoPlay.shared.start()
                     AlarmManager.shared.start()
                     MoodAnalyzer.shared.analyzeAll()
                 }
                 .onOpenURL { url in
                     if url.isFileURL {
                         let ext = url.pathExtension.lowercased()
-                        if ext == SharePackage.ext {
+                        if SharePackage.importExtensions.contains(ext) {
                             Task { _ = await SharePackage.importPackage(url) }
                         } else if ext == "pdf" {
                             if let c = PdfAudio.localCopy(url) { SheetRouter.shared.show(.pdf(c)) }

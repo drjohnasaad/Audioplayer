@@ -19,14 +19,14 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          xcodebuild -workspace AudioScribe.xcworkspace -scheme AudioScribe \
+          xcodebuild -workspace Melodia.xcworkspace -scheme Melodia \
             -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > build.log 2>&1 || (grep -E "error:" build.log | head -80; tail -40 build.log; exit 1)
           tail -5 build.log
       - name: Package IPA
         run: |
           mkdir -p Payload
-          cp -R build/Build/Products/Release-iphoneos/AudioScribe.app Payload/
+          cp -R build/Build/Products/Release-iphoneos/Melodia.app Payload/
           zip -qry Melodia.ipa Payload
           ls -la Melodia.ipa
       - uses: actions/upload-artifact@v4

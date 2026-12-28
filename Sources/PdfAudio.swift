@@ -15,7 +15,7 @@ enum PdfAudio {
         var englishVoice: String?       // AVSpeechSynthesisVoice identifier
         var arabicVoice: String?
         var otherVoice: String?
-        var rate: Float = 0.48          // AVSpeechUtterance rate (0…1, 0.5 = default)
+        var rate: Float = Float(Narrator.defaultRate)   // AVSpeechUtterance rate (0…1, 0.5 = default)
         var story = true                // storytelling pacing vs plain reading
         var pitch: Float = 1            // narrator pitch (AVSpeechUtterance.pitchMultiplier, 0.5…2)
     }
@@ -171,30 +171,14 @@ enum PdfAudio {
             .replacingOccurrences(of: "\"", with: "&quot;")
     }
 
-    /// One sentence as an utterance. Story style: SSML with short breaks at commas, a slightly slower rate,
-    /// a small pitch drift between sentences and a slightly different pitch for quoted dialogue.
+    /// One sentence as one utterance. 3.0.1: plain utterances only (no SSML pitch drift, which made voices sound
+    /// robotic); the pacing comes from real silence written between sentences, paragraphs and headings.
     static func utterance(_ text: String, voice: AVSpeechSynthesisVoice?, o: Options, index: Int, heading: Bool) -> AVSpeechUtterance {
-        if o.story {
-            let drift = [0, 2, -1, 1, -2, 0, 1][index % 7]
-            let rate = Int(o.rate / 0.5 * 100) - (heading ? 6 : 0)
-            var body = xml(text)
-            body = body.replacingOccurrences(of: #"([,،;؛:])\s"#, with: "$1<break time=\"220ms\"/> ", options: .regularExpression)
-            body = body.replacingOccurrences(of: #"(&quot;|“)(.+?)(&quot;|”)"#, with: "<prosody pitch=\"+6%\">$1$2$3</prosody>", options: .regularExpression)
-            let p = drift + Int(((o.pitch - 1) * 100).rounded())
-            let ssml = "<speak><prosody rate=\"\(rate)%\" pitch=\"\(p >= 0 ? "+" : "")\(p)%\">\(body)</prosody></speak>"
-            if let u = AVSpeechUtterance(ssmlRepresentation: ssml) {
-                u.voice = voice
-                return u
-            }
-        }
         let u = AVSpeechUtterance(string: text)
         u.voice = voice
-        u.rate = o.story ? o.rate * 0.97 : o.rate
-        if !o.story { u.pitchMultiplier = o.pitch }
-        if o.story {
-            u.pitchMultiplier = o.pitch * (1 + Float([0, 0.02, -0.01, 0.01, -0.02][index % 5]) + (text.contains("\"") || text.contains("“") ? 0.05 : 0))
-            u.postUtteranceDelay = heading ? 0.6 : 0.2
-        }
+        u.rate = heading ? o.rate * 0.95 : o.rate
+        u.pitchMultiplier = o.pitch
+        u.postUtteranceDelay = 0.15        // honoured by live speech; for the file we write the pause ourselves
         return u
     }
 
@@ -204,7 +188,8 @@ enum PdfAudio {
     struct Output { let audio: URL; let words: [TranscriptSegment]; let lines: [TranscriptSegment]; let chapters: [TimedText]; let language: String; let title: String; let author: String }
 
     @MainActor
-    static func render(pdf: URL, options o: Options, progress: @escaping (Progress) -> Void, cancelled: @escaping () -> Bool) async throws -> Output {
+    static func render(pdf: URL, options o: Options, progress: @escaping (Progress) -> Void, sentence: @escaping (String, Bool) -> Void = { _, _ in },
+                       cancelled: @escaping () -> Bool) async throws -> Output {
         guard let doc = PDFDocument(url: pdf) else { throw Err.open }
         let attrs = doc.documentAttributes ?? [:]
         let title = ((attrs[PDFDocumentAttribute.titleAttribute] as? String).flatMap { $0.trimmingCharacters(in: .whitespaces).isEmpty ? nil : $0 })
@@ -216,9 +201,13 @@ enum PdfAudio {
         let dir = Library.documentsURL.appendingPathComponent("PDF Audiobooks")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let safe = String(title.replacingOccurrences(of: "[/\\\\:?*\"<>|]", with: "-", options: .regularExpression).prefix(100))
-        var out = dir.appendingPathComponent(safe + ".m4a")
-        if FileManager.default.fileExists(atPath: out.path) { out = dir.appendingPathComponent(safe + " " + String(UUID().uuidString.prefix(4)) + ".m4a") }
-        let writer = try SpeechFileWriter(url: out)
+        var base = safe
+        if FileManager.default.fileExists(atPath: dir.appendingPathComponent(base + ".m4a").path) ||
+            FileManager.default.fileExists(atPath: dir.appendingPathComponent(base + ".caf").path) { base += " " + String(UUID().uuidString.prefix(4)) }
+        // render to uncompressed CAF first (always works), then convert to AAC .m4a
+        let caf = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".caf")
+        let writer: SpeechFileWriter
+        do { writer = try SpeechFileWriter(url: caf) } catch { throw Err.write }
         var words: [TranscriptSegment] = [], lines: [TranscriptSegment] = [], chapters: [TimedText] = []
         var langCount: [String: Int] = [:]
         var inRefs = false
@@ -237,8 +226,10 @@ enum PdfAudio {
                 raw = await Task.detached(priority: .userInitiated) { ocr(page) }.value
             }
             let bs = blocks(raw, repeated: repeated, inReferences: &inRefs)
-            progress(Progress(page: p + 1, pages: pages, fraction: Double(p) / Double(pages), status: "Reading page \(p + 1) of \(pages)…"))
+            progress(Progress(page: p + 1, pages: pages, fraction: Double(p) / Double(pages), status: "Recording page \(p + 1) of \(pages)…"))
             var pageChapterAdded = false
+            let pageSentences = max(1, bs.reduce(0) { $0 + sentences($1.text).count })
+            var doneOnPage = 0
             for b in bs {
                 if cancelled() { break }
                 let lang = language(b.text)
@@ -250,12 +241,16 @@ enum PdfAudio {
                 }
                 for s in sentences(b.text) {
                     if cancelled() { break }
+                    sentence(s, b.kind == .heading)
                     let start = writer.seconds
                     let u = utterance(s, voice: voice, o: o, index: index, heading: b.kind == .heading)
                     index += 1
-                    try await writer.speak(u)
+                    try await writer.speak(u, cancelled: cancelled)
                     let end = writer.seconds
                     addTimed(s, start: start, end: end, words: &words, lines: &lines)
+                    doneOnPage += 1
+                    progress(Progress(page: p + 1, pages: pages, fraction: (Double(p) + Double(doneOnPage) / Double(pageSentences)) / Double(pages),
+                                      status: "Recording page \(p + 1) of \(pages)…"))
                     if o.story { writer.silence(b.kind == .heading ? 0.7 : (s.hasSuffix("?") || s.hasSuffix("!") ? 0.45 : 0.35)) }
                     else { writer.silence(0.15) }
                 }
@@ -267,15 +262,23 @@ enum PdfAudio {
             }
         }
         writer.close()
-        if cancelled() { try? FileManager.default.removeItem(at: out); throw Err.cancelled }
-        guard !words.isEmpty else { try? FileManager.default.removeItem(at: out); throw Err.noText }
-        progress(Progress(page: pages, pages: pages, fraction: 1, status: "Saving…"))
+        if cancelled() { try? FileManager.default.removeItem(at: caf); throw Err.cancelled }
+        guard !words.isEmpty else { try? FileManager.default.removeItem(at: caf); throw Err.noText }
+        progress(Progress(page: pages, pages: pages, fraction: 1, status: "Saving the audio file…"))
+        let m4a = dir.appendingPathComponent(base + ".m4a")
+        let out: URL
+        if await convertToM4A(caf, m4a) { out = m4a; try? FileManager.default.removeItem(at: caf) }
+        else {      // keep the lossless file if AAC export isn't available
+            out = dir.appendingPathComponent(base + ".caf")
+            do { try FileManager.default.moveItem(at: caf, to: out) } catch { throw Err.write }
+        }
         let lang = langCount.max { $0.value < $1.value }?.key ?? "en"
         return Output(audio: out, words: words, lines: lines, chapters: chapters, language: lang.hasPrefix("ar") ? "ar-SA" : (lang == "en" ? "en-US" : lang),
                       title: title, author: author)
     }
 
-    /// Words get times spread over the sentence by length; long sentences become several caption lines.
+    /// Words get times spread over the sentence by length. Each sentence is one synced line (long ones are split
+    /// at commas or every ~20 words), so the transcript highlights sentence by sentence while it plays.
     static func addTimed(_ s: String, start: Double, end: Double, words: inout [TranscriptSegment], lines: inout [TranscriptSegment]) {
         let parts = s.split(separator: " ").map(String.init)
         guard !parts.isEmpty else { return }
@@ -293,24 +296,41 @@ enum PdfAudio {
             let seg = TranscriptSegment(start: t, duration: d, text: w)
             words.append(seg); line.append(seg)
             t += d
-            if line.count >= 12 || (line.count >= 6 && ",;،".contains(w.last ?? " ")) { flushLine() }
+            if line.count >= 20 || (line.count >= 12 && ",;،".contains(w.last ?? " ")) { flushLine() }
         }
         flushLine()
     }
 
-    /// Adds the rendered audio to the library with its cover, transcript and chapters.
+    /// CAF (PCM) → AAC .m4a with AVAssetExportSession.
+    static func convertToM4A(_ src: URL, _ dst: URL) async -> Bool {
+        try? FileManager.default.removeItem(at: dst)
+        let asset = AVURLAsset(url: src)
+        guard let ex = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else { return false }
+        ex.outputURL = dst; ex.outputFileType = .m4a
+        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in ex.exportAsynchronously { c.resume() } }
+        return ex.status == .completed && FileManager.default.fileExists(atPath: dst.path)
+    }
+
+    /// Adds the rendered audio to the library with its cover, transcript (synced lines) and chapters. The track is
+    /// inserted directly with its transcript already done, so the background transcriber never touches it
+    /// (3.0's version waited for a library scan, which was skipped when one was already running).
     @MainActor static func save(_ o: Output, cover: UIImage?) async -> String? {
-        await Library.shared.scan()
-        guard let t = Library.shared.tracks.first(where: { $0.source == .files && $0.rootKey == nil && $0.location.hasSuffix("/PDF Audiobooks/" + o.audio.lastPathComponent) }) else { return nil }
-        Library.shared.update(t.id) { x in
-            x.title = o.title; x.artist = o.author.isEmpty ? "PDF Audiobook" : o.author; x.album = "PDF Audiobooks"
-            x.theme = "PDF Audiobooks"; x.words = o.words; x.transcript = o.lines; x.transcriptState = .done
-            x.transcriptLanguage = o.language; x.captionSource = "pdf"; x.noLyrics = true; x.transcriptVersion = 6
-            x.summary = TalkSummary(points: [], chapters: o.chapters, transcriptLines: o.lines.count, createdAt: Date())
-        }
-        if let c = cover, let d = c.jpegData(compressionQuality: 0.88) { Artwork.shared.setImported(d, id: t.id) }
+        let rel = "/PDF Audiobooks/" + o.audio.lastPathComponent
+        let id = await Task.detached { Library.docsTrackID(for: o.audio) }.value ?? ("file-docs-" + rel)
+        let dur = (try? await AVURLAsset(url: o.audio).load(.duration)).map(CMTimeGetSeconds) ?? (o.lines.last.map { $0.start + $0.duration } ?? 0)
+        let existing = Library.shared.track(id)
+        var t = existing ?? Track(id: id, source: .files, title: o.title, artist: "", album: "PDF Audiobooks", genre: "Audiobook",
+                                  duration: dur.isFinite ? dur : 0, location: String(id.dropFirst("file-docs-".count)), rootKey: nil,
+                                  persistentID: nil, addedAt: Date())
+        t.title = o.title; t.artist = o.author.isEmpty ? "PDF Audiobook" : o.author; t.album = "PDF Audiobooks"
+        t.theme = "PDF Audiobooks"; t.words = o.words; t.transcript = o.lines; t.transcriptState = .done
+        t.transcriptLanguage = o.language; t.captionSource = "pdf"; t.noLyrics = true; t.transcriptVersion = 6
+        if dur.isFinite, dur > 0 { t.duration = dur }
+        t.summary = TalkSummary(points: [], chapters: o.chapters, transcriptLines: o.lines.count, createdAt: Date())
+        Library.shared.adopt(t)
+        if let c = cover, let d = c.jpegData(compressionQuality: 0.88) { Artwork.shared.setImported(d, id: id) }
         Library.shared.save()
-        return t.id
+        return id
     }
 
     static func cover(_ pdf: URL) -> UIImage? {
@@ -328,7 +348,10 @@ enum PdfAudio {
     }
 }
 
-/// Collects synthesizer buffers into one AAC file at a fixed format (voices differ in sample rate).
+/// Collects synthesizer buffers into one PCM CAF file at a fixed format (voices differ in sample rate).
+/// 3.0.1: each utterance has its own token, so a late "finished" from one sentence can no longer end the next one
+/// early (in 3.0 that cut sentences short and pushed the transcript out of step); a watchdog ends a sentence that
+/// never reports back, and cancel stops right away.
 @MainActor
 final class SpeechFileWriter: NSObject, AVSpeechSynthesizerDelegate {
     let format = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24000, channels: 1, interleaved: false)!
@@ -337,10 +360,13 @@ final class SpeechFileWriter: NSObject, AVSpeechSynthesizerDelegate {
     private(set) var frames: AVAudioFramePosition = 0
     var seconds: Double { Double(frames) / format.sampleRate }
     private var converters: [String: AVAudioConverter] = [:]
+    private var current: AVSpeechUtterance?
     private var finish: (() -> Void)?
+    private var lastBuffer = Date()
 
     init(url: URL) throws {
-        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 24000, AVNumberOfChannelsKey: 1, AVEncoderBitRateKey: 64000]
+        let settings: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 24000, AVNumberOfChannelsKey: 1,
+                                       AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]
         file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         super.init()
         synth.delegate = self
@@ -379,17 +405,33 @@ final class SpeechFileWriter: NSObject, AVSpeechSynthesizerDelegate {
         frames += AVAudioFramePosition(src.frameLength)
     }
 
-    /// Speaks one utterance into the file and returns when it's done.
-    func speak(_ u: AVSpeechUtterance) async throws {
+    private func end(_ u: AVSpeechUtterance) {
+        guard current === u else { return }       // a late signal from an earlier sentence: ignore
+        current = nil
+        let f = finish; finish = nil; f?()
+    }
+
+    /// Speaks one utterance into the file and returns when all of its audio is written.
+    func speak(_ u: AVSpeechUtterance, cancelled: @escaping () -> Bool = { false }) async throws {
+        if cancelled() { return }
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
-            var done = false
-            let end: () -> Void = { if !done { done = true; c.resume() } }
-            finish = end
+            current = u
+            lastBuffer = Date()
+            finish = { c.resume() }
             synth.write(u) { [weak self] buffer in
                 guard let pcm = buffer as? AVAudioPCMBuffer else { return }
                 Task { @MainActor in
-                    guard let self else { return }
-                    if pcm.frameLength == 0 { self.finish?(); self.finish = nil } else { self.append(pcm) }
+                    guard let self, self.current === u else { return }
+                    self.lastBuffer = Date()
+                    if pcm.frameLength == 0 { self.end(u) } else { self.append(pcm) }
+                }
+            }
+            // watchdog: no audio for 8 s (or cancel) ends this sentence so the render never hangs
+            Task { @MainActor [weak self] in
+                while let self, self.current === u {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    if cancelled() { self.synth.stopSpeaking(at: .immediate); self.end(u); break }
+                    if Date().timeIntervalSince(self.lastBuffer) > 8 { self.end(u); break }
                 }
             }
         }
@@ -398,9 +440,12 @@ final class SpeechFileWriter: NSObject, AVSpeechSynthesizerDelegate {
     nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didFinish u: AVSpeechUtterance) {
         // backup for iOS versions that don't send the empty end buffer; wait so queued buffers land first
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 150_000_000)
-            self.finish?(); self.finish = nil
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            self.end(u)
         }
+    }
+    nonisolated func speechSynthesizer(_ s: AVSpeechSynthesizer, didCancel u: AVSpeechUtterance) {
+        Task { @MainActor in self.end(u) }
     }
 
     func close() { synth.stopSpeaking(at: .immediate) }
@@ -413,7 +458,7 @@ struct PdfAudioSheet: View {
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var player: Player
     @AppStorage("pdfStory") private var story = true
-    @AppStorage("pdfRate") private var rate = 0.48
+    @AppStorage("pdfRate") private var rate = Narrator.defaultRate
     @AppStorage(Narrator.pitchKey) private var pitch = 1.0
     @AppStorage("pdfVoiceEN") private var voiceEN = ""
     @AppStorage("pdfVoiceAR") private var voiceAR = ""
@@ -426,6 +471,7 @@ struct PdfAudioSheet: View {
     @State private var title = ""
     @State private var tip: String?
     @State private var preview = AVSpeechSynthesizer()
+    @State private var spoken: [String] = []          // extracted text, sentence by sentence, as it is recorded
 
     var body: some View {
         NavigationStack {
@@ -441,13 +487,17 @@ struct PdfAudioSheet: View {
                 }
                 if let p = progress {
                     Section {
-                        ProgressView(value: p.fraction) { Text(p.status) }
+                        ProgressView(value: p.fraction) { Text(p.status) } currentValueLabel: { Text("\(Int(p.fraction * 100))%") }
                         Button(role: .destructive) { cancel = true } label: { Label("Cancel", systemImage: "xmark.circle") }
-                    }
+                    } footer: { Text("Melodia is recording the narration into an audio file. Keep this screen open until it finishes.") }
+                    Section { PdfTranscriptPane(lines: spoken, trackID: nil) } header: { Text("Transcript") }
                 } else if let id = doneID {
                     Section {
-                        Label("Saved to your library under PDF Audiobooks.", systemImage: "checkmark.circle.fill")
-                        Button { if let t = Library.shared.track(id) { player.play(t, in: [t], startAt: 0) }; dismiss() } label: { Label("Play Now", systemImage: "play.fill") }
+                        Label("Downloaded to your library under PDF Audiobooks. It plays offline and in the background, with Lock Screen controls, speed and bookmarks.", systemImage: "checkmark.circle.fill")
+                        Button { if let t = Library.shared.track(id) { player.play(t, in: [t], startAt: 0) } } label: { Label("Play", systemImage: "play.fill") }
+                    }
+                    Section { PdfTranscriptPane(lines: Library.shared.track(id)?.transcript.map(\.text) ?? spoken, trackID: id) } header: { Text("Transcript") } footer: {
+                        Text("The current sentence is highlighted while it plays; tap a sentence to jump there. The same text shows as synced lyrics in Now Playing.")
                     }
                 } else {
                     Section {
@@ -520,22 +570,68 @@ struct PdfAudioSheet: View {
     }
 
     func start() {
-        error = nil; cancel = false
+        error = nil; cancel = false; spoken = []; doneID = nil
         let o = PdfAudio.Options(englishVoice: voiceEN.isEmpty ? nil : voiceEN, arabicVoice: voiceAR.isEmpty ? nil : voiceAR, otherVoice: nil, rate: Float(rate), story: story, pitch: Float(pitch))
         progress = PdfAudio.Progress(page: 0, pages: pages, fraction: 0, status: "Starting…")
         UIApplication.shared.isIdleTimerDisabled = true
         Task {
             defer { progress = nil }
             do {
-                let out = try await PdfAudio.render(pdf: pdf, options: o, progress: { progress = $0 }, cancelled: { cancel })
+                let out = try await PdfAudio.render(pdf: pdf, options: o, progress: { progress = $0 }, sentence: { s, _ in spoken.append(s) }, cancelled: { cancel })
                 doneID = await PdfAudio.save(out, cover: PdfAudio.cover(pdf))
                 if doneID == nil { error = "The audio was made but couldn't be added to the library. It's in Files › Melodia › PDF Audiobooks." }
             } catch { self.error = error.localizedDescription }
+            UIApplication.shared.isIdleTimerDisabled = false
         }
     }
 }
 
-extension UTType { static let audioscribePackage = UTType(exportedAs: "com.johnsaad.audioscribe.package") }
+/// The PDF's text as a scrollable transcript. While recording it follows the newest sentence; once saved it highlights
+/// the sentence that is playing (from the track's synced lines) and jumps there on tap.
+struct PdfTranscriptPane: View {
+    let lines: [String]
+    let trackID: String?
+    @EnvironmentObject var player: Player
+
+    var playingIndex: Int? {
+        guard let id = trackID, player.current?.id == id, let t = Library.shared.track(id) else { return nil }
+        let tm = t.sync.toLyrics(player.time)
+        return t.transcript.lastIndex { $0.start <= tm + 0.1 }
+    }
+
+    var body: some View {
+        let hi = trackID == nil ? (lines.isEmpty ? nil : lines.count - 1) : playingIndex
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 8) {
+                    if lines.isEmpty { Text("The text appears here as it's read.").foregroundStyle(.secondary) }
+                    ForEach(Array(lines.enumerated()), id: \.offset) { i, l in
+                        Text(l)
+                            .font(.body.weight(i == hi ? .semibold : .regular))
+                            .foregroundStyle(i == hi ? Color.white : Color.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(6)
+                            .background(RoundedRectangle(cornerRadius: 8).fill(i == hi ? Color.white.opacity(0.12) : .clear))
+                            .id(i)
+                            .onTapGesture {
+                                guard let id = trackID, let t = Library.shared.track(id), t.transcript.indices.contains(i) else { return }
+                                let at = t.sync.toAudio(t.transcript[i].start)
+                                if player.current?.id == id { player.seek(at) } else { player.play(t, in: [t], startAt: at) }
+                            }
+                    }
+                }
+            }
+            .frame(height: 280)
+            .onChange(of: hi) { i in if let i { withAnimation { proxy.scrollTo(i, anchor: .center) } } }
+        }
+    }
+}
+
+extension UTType {
+    static let melodiaPackage = UTType(exportedAs: "com.johnsaad.melodia.package")
+    /// Packages from versions before 3.0.1, still opened.
+    static let audioscribePackage = UTType(exportedAs: "com.johnsaad.audioscribe.package")
+}
 
 extension PdfAudio {
     /// Copies a picked / shared PDF into the app's temporary folder so it stays readable after the

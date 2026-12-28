@@ -4,7 +4,7 @@
 
 ## Stored on your device only
 
-Everything the app keeps (track list and metadata, transcripts and lyrics, translations, lyric timing fixes, favorites, recently played, resume positions, artwork, AI karaoke stems, settings) is saved in the app's own sandbox (`Application Support`, `Caches`, `Documents`, `UserDefaults`). Nothing is uploaded or synced by AudioScribe. Deleting the app deletes it all. iOS device backups (iCloud/Finder) may include the app's data, as for any app.
+Everything the app keeps (track list and metadata, transcripts and lyrics, translations, lyric timing fixes, favorites, recently played, resume positions, artwork, AI karaoke stems, settings) is saved in the app's own sandbox (`Application Support`, `Caches`, `Documents`, `UserDefaults`). Nothing is uploaded or synced by Melodia. Deleting the app deletes it all. iOS device backups (iCloud/Finder) may include the app's data, as for any app.
 
 Sensitive settings you enter (Genius token, MyMemory email, Spotify Client ID and the Spotify refresh token) are stored in `UserDefaults` on the device, not in the Keychain.
 
@@ -18,7 +18,7 @@ Sensitive settings you enter (Genius token, MyMemory email, Spotify Client ID an
 | **Apple speech recognition** (server) | Transcribing when **Fast Mode** is on (default) and you are online | **Audio** of the track, in ~50-second pieces, sent to Apple under Apple's privacy policy. With Fast Mode off, or offline, recognition runs on the device and no audio leaves it. |
 | **Apple ShazamKit** | When a song's name doesn't match any lyrics | Audio **signatures** (fingerprints) computed from three 12-second samples; not the audio itself. |
 | **Genius API** (`api.genius.com`) | Only if you entered a Genius token, after speech transcription of a song with no lyrics found | Up to three transcribed lines (≤ 90 characters each) as search text, plus your token. |
-| **Google ML Kit** | First translation into Arabic | Downloads the translation model(s) from Google (~30 MB). Translation itself then runs **on the device**; the lyrics are not sent to Google by AudioScribe. ML Kit's SDK may send its own diagnostics/usage data to Google under Google's ML Kit terms. |
+| **Google ML Kit** | First translation into Arabic | Downloads the translation model(s) from Google (~30 MB). Translation itself then runs **on the device**; the lyrics are not sent to Google by Melodia. ML Kit's SDK may send its own diagnostics/usage data to Google under Google's ML Kit terms. |
 | **MyMemory** (`api.mymemory.translated.net`) | Only if ML Kit translation fails | The lyric/transcript lines being translated, the language pair, and your email if you entered one (it raises the free limit). |
 | **Podcast hosts** | Viewing a show / downloading an episode | Standard HTTP requests to the show's RSS feed, artwork and audio URLs. |
 | **Link downloads** | Download from Link | A request to the URL you pasted (Dropbox/Google Drive links are rewritten to direct-download form). |

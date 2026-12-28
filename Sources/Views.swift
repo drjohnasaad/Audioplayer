@@ -476,8 +476,11 @@ struct SettingsView: View {
                     Toggle(isOn: $liveLyrics) { Label("Lyrics on Lock Screen & Dynamic Island", systemImage: "platter.filled.top.iphone") }
                         .onChange(of: liveLyrics) { _ in LiveActivityManager.shared.settingChanged() }
                 } header: { Label("Live Lyrics", systemImage: "text.bubble") } footer: {
-                    Text("Add the Live Lyrics widget to your Home Screen too: touch and hold the Home Screen, tap +, and search Melodia.")
+                    Text("Add the Live Lyrics widget to your Home Screen too: touch and hold the Home Screen, tap +, and search Melodia. The Dynamic Island and Lock Screen are the reliable live view; iOS may delay home-screen widget refreshes by a few seconds or more." + (LiveActivityManager.appGroupAvailable ? "" : "\n\nWidget link: this install's signing removed the App Group, so the home-screen widget can't read what's playing. Re-sign keeping the App Group group.com.johnsaad.audioscribe on both the app and the widget.") + (LiveActivityManager.shared.lastError.map { "\n\nLast Live Activity error: " + $0 } ?? ""))
                 }
+                Section {
+                    NavigationLink { CarSettingsView() } label: { Label("Auto-play in the Car", systemImage: "car.fill") }
+                } footer: { Text("Start music, a playlist or a radio station when CarPlay or your car's Bluetooth connects.") }
                 Section {
                     SecureField("Genius access token (optional)", text: $geniusToken).textInputAutocapitalization(.never)
                 } header: { Label("Find Lyrics by Heard Words", systemImage: "text.magnifyingglass") } footer: {
@@ -650,6 +653,10 @@ struct LibraryLinks: View {
                                 LibraryLink(icon: "text.quote", title: "Transcribed", count: library.tracks.filter { $0.transcriptState == .done }.count)
                             }
                             Group {
+                            Divider().padding(.leading, 52)
+                            NavigationLink { VideosGrid() } label: {
+                                LibraryLink(icon: "film", title: "Videos", count: library.tracks.filter { $0.isVideo }.count)
+                            }
                             Divider().padding(.leading, 52)
                             NavigationLink { BookmarksView() } label: {
                                 LibraryLink(icon: "bookmark.fill", title: "Bookmarks", count: library.tracks.reduce(0) { $0 + ($1.bookmarks?.count ?? 0) })

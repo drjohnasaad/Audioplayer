@@ -5,7 +5,7 @@ import AVFoundation
 /// H. Wake-up alarm. Two parts, and the screen says so plainly:
 /// 1) a local notification at the time, whose sound is a 29-second clip of the chosen song
 ///    (iOS plays custom notification sounds up to 30 s from Library/Sounds) — this works even when the app is closed;
-/// 2) if AudioScribe is still running (open, or in the background playing audio), the whole song starts
+/// 2) if Melodia is still running (open, or in the background playing audio), the whole song starts
 ///    in the app with a 45-second fade-in.
 @MainActor
 final class AlarmManager: ObservableObject {

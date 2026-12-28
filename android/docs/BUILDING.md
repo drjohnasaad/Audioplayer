@@ -57,7 +57,7 @@ keyPassword=<key password>
 Create your own keystore once and keep it safe (losing it means you can't ship updates that install over existing copies):
 
 ```sh
-keytool -genkeypair -v -keystore my-release.jks -alias audioscribe \
+keytool -genkeypair -v -keystore my-release.jks -alias melodia \
   -keyalg RSA -keysize 2048 -validity 10000
 ```
 

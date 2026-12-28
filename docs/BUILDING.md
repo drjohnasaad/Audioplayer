@@ -1,6 +1,6 @@
 # Building Melodia for iOS
 
-> Internal names are unchanged from the AudioScribe days so installs update in place: the Xcode targets are `AudioScribe` / `AudioScribeWidget`, the app bundle is `AudioScribe.app`, the bundle id `com.johnsaad.audioscribe`. Only the user-visible name (`CFBundleDisplayName` / `CFBundleName`) is **Melodia**.
+> Since 3.0.1 the Xcode targets are `Melodia` / `MelodiaWidget`, the app bundle is `Melodia.app` and the Swift modules are `Melodia` / `MelodiaWidget`. The bundle id `com.johnsaad.audioscribe`, widget id `com.johnsaad.audioscribe.widget`, App Group `group.com.johnsaad.audioscribe` and the `audioscribe://` URL scheme (beside `melodia://`) are kept on purpose so installs update in place.
 
 There are two ways to build the app:
 
@@ -25,7 +25,7 @@ Without ML Kit the app does not compile. Without the model the app builds and ru
 The model is Meta's HTDemucs (MIT), converted to Core ML by [john-rocky/CoreML-Models](https://github.com/john-rocky/CoreML-Models).
 
 ```sh
-mkdir -p "$HOME/audioscribe-deps" && cd "$HOME/audioscribe-deps"
+mkdir -p "$HOME/melodia-deps" && cd "$HOME/melodia-deps"
 curl -LO https://github.com/john-rocky/CoreML-Models/releases/download/demucs-v1/HTDemucs_SourceSeparation_F32.mlpackage.zip
 unzip HTDemucs_SourceSeparation_F32.mlpackage.zip
 export DEMUCS_MODEL="$PWD/HTDemucs_SourceSeparation_F32.mlpackage"
@@ -45,23 +45,23 @@ Requirements: macOS with Xcode 15 or newer, [XcodeGen](https://github.com/yonask
    ```sh
    xcodegen generate
    ```
-   This creates `AudioScribe.xcodeproj` with two targets:
-   - `AudioScribe` (app): sources `Sources/` + `Shared/`, bundle id `com.johnsaad.audioscribe`, iOS 16.1, `Sources/Info.plist`.
-   - `AudioScribeWidget` (WidgetKit extension for the Live Activity): sources `Widget/` + `Shared/`, bundle id `com.johnsaad.audioscribe.widget`.
+   This creates `Melodia.xcodeproj` with two targets:
+   - `Melodia` (app): sources `Sources/` + `Shared/`, bundle id `com.johnsaad.audioscribe`, iOS 16.1, `Sources/Info.plist`.
+   - `MelodiaWidget` (WidgetKit extension for the Live Activity): sources `Widget/` + `Shared/`, bundle id `com.johnsaad.audioscribe.widget`.
 
-   Change the bundle ids in `project.yml` to your own (for example `com.yourname.audioscribe`) if you will sign the app.
+   Change the bundle ids in `project.yml` to your own (for example `com.yourname.melodia`) if you will sign the app.
 
 2. **Add ML Kit with CocoaPods.** `project.yml` does not declare ML Kit; the repository's `Podfile` adds it. It looks like this:
    ```ruby
    platform :ios, '16.1'
    use_frameworks! :linkage => :static
-   target 'AudioScribe' do
+   target 'Melodia' do
      pod 'MLKitTranslate', '4.0.0'   # the version the Linux build vendors
    end
    ```
-   then run `pod install` and open **`AudioScribe.xcworkspace`** (not the `.xcodeproj`). Re-run `pod install` whenever you re-run `xcodegen generate`.
+   then run `pod install` and open **`Melodia.xcworkspace`** (not the `.xcodeproj`). Re-run `pod install` whenever you re-run `xcodegen generate`.
 
-3. **Add the HTDemucs model (optional, for AI karaoke).** Copy the `.mlpackage` into the repo (for example `Models/`, which is git-ignored by the `*.mlpackage` rule) and add it to the app target **as a folder reference copied as a resource**, so Xcode does not compile it into `.mlmodelc`. With XcodeGen, add to the `AudioScribe` target:
+3. **Add the HTDemucs model (optional, for AI karaoke).** Copy the `.mlpackage` into the repo (for example `Models/`, which is git-ignored by the `*.mlpackage` rule) and add it to the app target **as a folder reference copied as a resource**, so Xcode does not compile it into `.mlmodelc`. With XcodeGen, add to the `Melodia` target:
    ```yaml
        sources:
          - Sources
@@ -74,11 +74,11 @@ Requirements: macOS with Xcode 15 or newer, [XcodeGen](https://github.com/yonask
 
 4. **Build.** Select a device and Run, or build an unsigned IPA from the command line:
    ```sh
-   xcodebuild -workspace AudioScribe.xcworkspace -scheme AudioScribe -configuration Release \
+   xcodebuild -workspace Melodia.xcworkspace -scheme Melodia -configuration Release \
      -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
      CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
-   mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/AudioScribe.app Payload/
-   zip -qry AudioScribe.ipa Payload
+   mkdir -p Payload && cp -R build/Build/Products/Release-iphoneos/Melodia.app Payload/
+   zip -qry Melodia.ipa Payload
    ```
    `project.yml` sets `CODE_SIGNING_ALLOWED: NO`. To run from Xcode on your own device, turn signing back on for both targets and pick your team.
 
@@ -88,7 +88,7 @@ Requirements: macOS with Xcode 15 or newer, [XcodeGen](https://github.com/yonask
 
 ### GitHub Actions
 
-`.github/workflows/build.yml` runs on every push to `main` (and manually): it installs XcodeGen, generates the project, runs `pod install`, builds unsigned with `xcodebuild -workspace AudioScribe.xcworkspace`, zips `Melodia.ipa`, uploads it as an artifact and publishes a `build-N` pre-release.
+`.github/workflows/build.yml` runs on every push to `main` (and manually): it installs XcodeGen, generates the project, runs `pod install`, builds unsigned with `xcodebuild -workspace Melodia.xcworkspace`, zips `Melodia.ipa`, uploads it as an artifact and publishes a `build-N` pre-release.
 
 > The workflow runs `pod install` with the committed `Podfile` (ML Kit Translate 4.0.0) and builds the workspace. It does not bundle the HTDemucs model, so CI IPAs (published as pre-releases `build-N`) lack AI karaoke; the main release IPAs come from `build-linux.sh`.
 
@@ -106,9 +106,9 @@ This produces an ad-hoc-signed IPA without a Mac. It was developed on an **aarch
 | `IOS_SDK` | `iPhoneOS16.5.sdk` | <https://github.com/theos/sdks> |
 | `LDID` | `ldid` binary for ad-hoc code signing | <https://github.com/ProcursusTeam/ldid> |
 | `TOOLCHAIN_LIBS` | a directory of extra shared libraries the toolchain binaries need on your distribution (exported as `LD_LIBRARY_PATH`); may be empty | your distro / the toolchain's notes |
-| `BASE_IPA_DIR` | an **unzipped earlier Melodia IPA** (`$BASE_IPA_DIR/Payload/AudioScribe.app`); its `Info.plist` is the starting point and its `AppIcon*.png` files are copied in | any IPA from Releases, or one built with Xcode |
+| `BASE_IPA_DIR` | an **unzipped earlier Melodia IPA** (`$BASE_IPA_DIR/Payload/Melodia.app`); its `Info.plist` is the starting point and its `AppIcon*.png` files are copied in | any IPA from Releases, or one built with Xcode |
 | `DEMUCS_MODEL` | path to `HTDemucs_SourceSeparation_F32.mlpackage` (see above). Alternatively `DEMUCS_DIR` = a checkout of john-rocky/CoreML-Models containing `creative_apps/DemucsDemo/DemucsDemo/HTDemucs_SourceSeparation_F32.mlpackage` | see above |
-| `BUILD_DIR` | scratch output directory (wiped on each run) | anything, e.g. `$HOME/audioscribe-build` |
+| `BUILD_DIR` | scratch output directory (wiped on each run) | anything, e.g. `$HOME/melodia-build` |
 | — | `python3`, `zip` | your distro |
 
 Plus the vendored ML Kit files in `Vendor/MLKit/Frameworks` and `Vendor/MLKit/lib` (next section).
@@ -120,19 +120,19 @@ export TOOLCHAIN=$HOME/toolchains/swift-ios/linux/iphone
 export IOS_SDK=$HOME/sdks/iPhoneOS16.5.sdk
 export LDID=$HOME/bin/ldid
 export TOOLCHAIN_LIBS=$HOME/toolchains/libs
-export BASE_IPA_DIR=$HOME/audioscribe-base     # contains Payload/AudioScribe.app
-export DEMUCS_MODEL=$HOME/audioscribe-deps/HTDemucs_SourceSeparation_F32.mlpackage
-export BUILD_DIR=$HOME/audioscribe-build
+export BASE_IPA_DIR=$HOME/melodia-base     # contains Payload/Melodia.app
+export DEMUCS_MODEL=$HOME/melodia-deps/HTDemucs_SourceSeparation_F32.mlpackage
+export BUILD_DIR=$HOME/melodia-build
 ./build-linux.sh
 ```
 
 What the script does:
 1. Compiles `Sources/*.swift` + `Shared/*.swift` with `swiftc -target arm64-apple-ios16.1 -O`, linking the ML Kit frameworks, `libmlkdeps.a`, `stubs.o`, `-lc++ -lz -lsqlite3 -liconv` and the LocalAuthentication, CoreTelephony, SystemConfiguration and Security frameworks.
-2. Compiles `Widget/*.swift` + `Shared/*.swift` as an app extension (`_NSExtensionMain` entry point) into `PlugIns/AudioScribeWidget.appex`.
-3. Runs `package.py`, which writes the app's `Info.plist` (Melodia 3.0 / build 15, iOS 16.1, Live Activities, `audioscribe://` and `melodia://` URL schemes, `spotify` query scheme, speech/microphone/music usage texts, document types for audio, PDF and `.audioscribe`, the exported `com.johnsaad.audioscribe.package` UTType, `CFBundleIcons` listing loose PNG icons) and the widget's `Info.plist`, copies the icon PNGs from `Resources/AppIcon/` (generated from `docs/images/melodia-icon.png`), and copies the HTDemucs `.mlpackage` into the app. Only `Info.plist` and `PkgInfo` are taken from `$BASE_IPA_DIR`.
+2. Compiles `Widget/*.swift` + `Shared/*.swift` as an app extension (`_NSExtensionMain` entry point) into `PlugIns/MelodiaWidget.appex`.
+3. Runs `package.py`, which writes the app's `Info.plist` (Melodia 3.0.1 / build 16, iOS 16.1, Live Activities, `audioscribe://` and `melodia://` URL schemes, `spotify` query scheme, speech/microphone/music usage texts, document types for audio, PDF, video and Melodia song packages, the exported `com.johnsaad.melodia.package` (`.melodia`) and older `com.johnsaad.audioscribe.package` (`.audioscribe`, still opened) UTTypes, `CFBundleIcons` listing loose PNG icons) and the widget's `Info.plist`, copies the icon PNGs from `Resources/AppIcon/` (generated from `docs/images/melodia-icon.png`), and copies the HTDemucs `.mlpackage` into the app. Only `Info.plist` and `PkgInfo` are taken from `$BASE_IPA_DIR`.
 4. Copies `MLKitTranslate_resource.bundle` into the app.
 5. Signs both binaries with `ldid -S` (ad-hoc, with `app.entitlements`: the App Group).
-6. Zips `$BUILD_DIR/AudioScribe.ipa`.
+6. Zips `$BUILD_DIR/Melodia.ipa`.
 
 Then sign and install the IPA with Sideloadly or AltStore (see the README). The "glibc not found" warnings from the toolchain are filtered out and are harmless.
 
@@ -205,5 +205,5 @@ Steps 2–5 are reconstructed from the scripts; adjust if the upstream packages 
 
 - **`no such module 'MLKitTranslate'`**: ML Kit isn't installed (Xcode: run `pod install` and open the workspace; Linux: check `Vendor/MLKit/Frameworks`).
 - **"The AI model is missing from the app."**: the `.mlpackage` isn't in the bundle, or Xcode compiled it to `.mlmodelc`.
-- **Spotify sign-in fails**: the redirect URI in your Spotify developer app must be exactly `audioscribe://spotify-callback`, and your account must be listed under User Management while the app is in development mode. (`package.py` also registers the `audioscribe` URL scheme in the IPA's `Info.plist`; `Sources/Info.plist` does not, which is normally fine because `ASWebAuthenticationSession` catches the callback itself.)
+- **Spotify sign-in fails**: the redirect URI in your Spotify developer app must be exactly `melodia://spotify-callback` (it was `audioscribe://spotify-callback` before 3.0.1), and your account must be listed under User Management while the app is in development mode. (`package.py` also registers the `audioscribe` URL scheme in the IPA's `Info.plist`; `Sources/Info.plist` does not, which is normally fine because `ASWebAuthenticationSession` catches the callback itself.)
 - **ShazamKit never matches in a sideloaded build**: expected; see the README's limitations.

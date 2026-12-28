@@ -61,6 +61,24 @@ final class Library: ObservableObject {
 
     func track(_ id: String) -> Track? { tracks.first { $0.id == id } }
 
+    /// Adds (or replaces) a track made by the app itself, e.g. a PDF audiobook, without waiting for a scan.
+    func adopt(_ t: Track) {
+        if let i = tracks.firstIndex(where: { $0.id == t.id }) { tracks[i] = t } else { tracks.append(t) }
+        save()
+    }
+
+    /// The id a scan of the app's own folder gives this file (same rule as scanFolder).
+    nonisolated static func docsTrackID(for file: URL) -> String? {
+        let root = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        guard let e = FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]) else { return nil }
+        while let url = e.nextObject() as? URL {
+            if url.lastPathComponent == file.lastPathComponent && url.deletingLastPathComponent().lastPathComponent == file.deletingLastPathComponent().lastPathComponent {
+                return "file-docs-" + url.path.replacingOccurrences(of: root.path, with: "")
+            }
+        }
+        return nil
+    }
+
     /// "This line starts now": pins a lyric line to the current playback time.
     func anchorLine(_ id: String, lyricsTime: Double, audioTime: Double) {
         update(id) { t in
@@ -158,7 +176,7 @@ final class Library: ObservableObject {
             }
         }
 
-        // 2. AudioScribe's own folder (visible in Files › On My iPhone › AudioScribe)
+        // 2. Melodia's own folder (visible in Files › On My iPhone › Melodia)
         found += await scanFolder(Self.documentsURL, rootKey: nil)
 
         // 3. Folders the user picked in Files

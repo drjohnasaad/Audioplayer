@@ -174,7 +174,7 @@ Files are saved to `Files › Melodia › Downloads` and added to the library. *
 
 **Spotify**: one-time setup:
 1. At [developer.spotify.com › Dashboard](https://developer.spotify.com/dashboard) create an app.
-2. Add the Redirect URI **`audioscribe://spotify-callback`** and tick **iOS**.
+2. Add the Redirect URI **`melodia://spotify-callback`** and tick **iOS**.
 3. In development mode, add your Spotify account's email under **User Management**.
 4. Paste the app's **Client ID** in Online › Spotify and tap **Sign in to Spotify**.
 
@@ -252,7 +252,7 @@ Long-press a lyric line to share it as a card, ask what it means, repeat it, or 
 - **Duplicates & Storage** lists duplicate files and what uses space.
 
 ### Share with Lyrics
-⋯ › Share with Lyrics makes a `.audioscribe` file with the audio, synced lyrics, translation and artwork. Opening it on another iPhone with Melodia imports everything.
+⋯ › Share with Lyrics makes a `.melodia` file (older versions made `.audioscribe` files, which still open) with the audio, synced lyrics, translation and artwork. Opening it on another iPhone with Melodia imports everything.
 
 ### Accessibility
 Player buttons, the mini player, track rows and tiles have VoiceOver labels; the position bar can be adjusted by swiping up/down (±15 s). Titles, lyrics and translations grow with the Dynamic Type text size.

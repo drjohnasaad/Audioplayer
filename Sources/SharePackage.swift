@@ -1,10 +1,12 @@
 import Foundation
 import UIKit
 
-/// U. "Share with Lyrics": a .audioscribe file is a zip holding the audio, lyrics.json (synced words, lines,
-/// translations, timing fixes) and cover.jpg. Opening one in AudioScribe adds the song with its synced lyrics.
+/// U. "Share with Lyrics": a .melodia file (.audioscribe before 3.0.1) is a zip holding the audio, lyrics.json (synced words, lines,
+/// translations, timing fixes) and cover.jpg. Opening one in Melodia adds the song with its synced lyrics.
 enum SharePackage {
-    static let ext = "audioscribe"
+    static let ext = "melodia"
+    /// Opened/imported: new .melodia files and .audioscribe files made by older versions.
+    static let importExtensions: Set<String> = ["melodia", "audioscribe"]
 
     struct Payload: Codable {
         var format = 1
@@ -54,7 +56,7 @@ enum SharePackage {
         }
     }
 
-    /// Imports a .audioscribe file: audio to Documents/Shared, then lyrics + cover applied to the new track.
+    /// Imports a .melodia (or older .audioscribe) file: audio to Documents/Shared, then lyrics + cover applied to the new track.
     @MainActor static func importPackage(_ url: URL) async -> Bool {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
